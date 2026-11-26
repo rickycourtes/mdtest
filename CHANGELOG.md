@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - Compiled tests: when Claude checks a test, it also writes a replay script.
   mdtest keeps the script only when its result agrees with Claude's verdict,
