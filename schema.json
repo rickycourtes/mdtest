@@ -1,0 +1,80 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "mdtest config",
+  "description": "Configuration for mdtest, Markdown tests checked by Claude. Save as mdtest.config.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "rootDir": {
+      "type": "string",
+      "description": "Project directory, relative to this file. Default: the folder holding this file."
+    },
+    "testDir": {
+      "type": "string",
+      "default": "tests",
+      "description": "Folder that holds the Markdown tests. Every .md file in it is a test file, except README.md and setup files."
+    },
+    "testMatch": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": ["<testDir>/**/*.md", "**/*.test.md", "**/*.spec.md"],
+      "description": "Globs, relative to rootDir, that find test files. <testDir> is replaced with testDir."
+    },
+    "testPathIgnorePatterns": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": ["/node_modules/", "/\\.git/", "/README\\.md$"],
+      "description": "Regexes tested against \"/\" + each relative path. Matching files and folders are skipped."
+    },
+    "setupFiles": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": ["<testDir>/setup.md"],
+      "description": "Markdown files whose text is context for every test (where code lives, how to run it). Never run as tests."
+    },
+    "model": {
+      "type": "string",
+      "description": "Claude model ID, e.g. claude-opus-5-5. Default: Claude Code's default model."
+    },
+    "effort": {
+      "enum": ["low", "medium", "high", "xhigh", "max"],
+      "description": "How hard Claude thinks per test. Lower is faster and cheaper."
+    },
+    "concurrency": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 4,
+      "description": "Tests checked at once. Fix mode always runs one at a time."
+    },
+    "timeout": {
+      "type": "integer",
+      "minimum": 1000,
+      "default": 300000,
+      "description": "Per-test timeout in milliseconds."
+    },
+    "maxTurns": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 40,
+      "description": "Most agent turns Claude may take on one test."
+    },
+    "maxBudgetUsd": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Per-test spending cap in US dollars."
+    },
+    "tools": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": ["Read", "Grep", "Glob", "Bash"],
+      "description": "Claude Code tools available while checking a test. Fix mode adds Edit and Write."
+    },
+    "retries": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "Retries for a test that ended without a verdict (timeout, API error). Failing verdicts are never retried."
+    }
+  }
+}

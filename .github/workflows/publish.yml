@@ -1,0 +1,33 @@
+# Publish @rickycourtes/mdtest to npm when a version tag is pushed.
+#   1. add the version to CHANGELOG.md and bump "version" in package.json
+#   2. git tag vX.Y.Z && git push origin vX.Y.Z
+#
+# Auth, either:
+#   - npm trusted publishing (no secret): on npmjs.com, package settings →
+#     Trusted Publisher → GitHub Actions, repo rickycourtes/mdtest,
+#     workflow publish.yml. The package must exist first (publish 0.1.0 by hand).
+#   - or an npm automation token saved as the repo secret NPM_TOKEN.
+name: Publish
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write # npm provenance and trusted publishing
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Tag matches package.json
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - run: npm publish --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

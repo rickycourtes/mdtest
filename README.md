@@ -1,0 +1,297 @@
+# mdtest
+
+Tests written in Markdown and checked by Claude. You describe behaviour in
+plain language, and Claude reads the code, runs commands and decides whether
+each test passes. The output looks like Jest's. You write no test code and no
+fixtures, and it works on any project in any language.
+
+```md
+# Cart
+
+The `Cart` class lives in `src/cart.js`.
+
+## totals
+
+### sums price times quantity
+
+A cart with 2 × apple at 50 and 1 × pear at 120 totals 220.
+
+### applies a discount code
+
+`total('SAVE10')` takes 10% off the total, rounded down to whole cents.
+```
+
+Running `npx mdtest` gives output like this:
+
+```
+ FAIL  tests/cart.md (9.8 s)
+  Cart
+    totals
+      ✓ sums price times quantity (4.1 s)
+      ✕ applies a discount code (5.7 s)
+
+  ● Cart › totals › applies a discount code
+
+    total() takes no arguments and applies no discount.
+
+      src/cart.js:19 total() { return this.items.reduce(...) }
+
+    at tests/cart.md:12
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 passed, 2 total
+Time:        9.8 s
+Cost:        $0.0312
+```
+
+Then `npx mdtest --fix` has Claude change the code until the failing tests
+pass. The Markdown is the spec.
+
+- [Quick start](#quick-start)
+- [Project layout](#project-layout)
+- [Writing tests](#writing-tests)
+- [Configuration](#configuration)
+- [CLI](#cli)
+- [How a test is checked](#how-a-test-is-checked)
+- [CI](#ci)
+- [Cost and speed](#cost-and-speed)
+- [Library](#library)
+
+## Quick start
+
+```bash
+npm i -D @rickycourtes/mdtest
+npx mdtest init      # tests/ folder, mdtest.config.json, an npm script
+npx mdtest --list    # shows the tests it found (free, no Claude calls)
+npx mdtest           # checks them
+```
+
+Requirements:
+
+- Node 20.3 or later.
+- A Claude credential: `ANTHROPIC_API_KEY` in the environment, or a one-time
+  sign-in with the [Claude Code](https://code.claude.com) CLI.
+
+mdtest runs Claude through the
+[Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk), which installs
+with it. Your project doesn't need to be JavaScript: `npx` works anywhere,
+and Claude runs whatever commands your project uses.
+
+## Project layout
+
+```
+your-project/
+├── mdtest.config.json      # optional; created by `mdtest init`
+├── tests/
+│   ├── setup.md            # context for every test: never run as a test
+│   ├── cart.md             # a test file
+│   ├── checkout/
+│   │   └── payments.md     # folders nest freely
+│   └── README.md           # ignored, so you can document your tests
+└── src/
+    └── cart.test.md        # *.test.md / *.spec.md also work next to the code
+```
+
+- **`tests/`**: every `.md` file in it is a test file, except `README.md` and
+  setup files. Change the folder with `testDir`.
+- **`tests/setup.md`**: Markdown that Claude reads before every test. Say what
+  the project is, where code lives and how to run it, for example "Run the
+  server with `npm start`; it listens on port 3000". This makes every test
+  shorter, cheaper and more reliable. Add more files with `setupFiles`.
+- **`*.test.md` and `*.spec.md`** are picked up anywhere, if you'd rather keep
+  tests next to the code.
+
+## Writing tests
+
+| Markdown                         | Jest equivalent                            |
+| -------------------------------- | ------------------------------------------ |
+| Heading with sub-headings        | `describe`                                 |
+| Heading with no sub-headings     | `it` / `test`: its text is the test        |
+| Text under a `describe` heading  | Shared context for every test below it     |
+| Text before the first heading    | Context for every test in the file         |
+| `## skip: name`                  | `it.skip` (on a suite: skips all inside)   |
+| `## only: name`                  | `it.only` (skips the rest of the file)     |
+| `## todo: name`, or no text      | `it.todo`                                  |
+| `<!-- comment -->`               | A note for people; never sent to Claude    |
+| A file with no headings          | One test, named after the file             |
+| `tests/setup.md`                 | `setupFiles`                               |
+
+Headings inside code fences are ignored, so you can put shell snippets and
+sample output in a test.
+
+What makes a good test:
+
+- **One behaviour per heading.** Each leaf is checked on its own, so a failure
+  points at one thing.
+- **Concrete expectations.** "`add('a', 50, 0)` throws" beats "validates
+  quantities".
+- **Say where to look**, in `setup.md` or a suite's context. Claude finds
+  things faster and spends less.
+- **Ask for a run** when that is the real check: "`npm run build` succeeds and
+  writes `dist/index.js`", or "`GET /health` on the dev server returns 200".
+
+## Configuration
+
+`mdtest init` writes `mdtest.config.json`. mdtest looks for config in this
+order:
+
+1. the file passed with `--config path`
+2. `mdtest.config.js` or `mdtest.config.mjs` (`export default { ... }`, or a
+   function that returns the config)
+3. `mdtest.config.json`
+4. an `"mdtest"` key in `package.json`
+
+```json
+{
+  "$schema": "./node_modules/@rickycourtes/mdtest/schema.json",
+  "testDir": "tests",
+  "setupFiles": ["tests/setup.md"],
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "concurrency": 4,
+  "timeout": 300000,
+  "maxBudgetUsd": 0.5
+}
+```
+
+The `$schema` line gives you autocomplete and checking in your editor.
+Unknown keys are an error, so a typo doesn't silently do nothing.
+
+| Option                   | Default                                          | What it does                                                    |
+| ------------------------ | ------------------------------------------------ | --------------------------------------------------------------- |
+| `rootDir`                | the config file's folder                         | Project directory Claude works in                               |
+| `testDir`                | `"tests"`                                        | Folder of Markdown tests                                        |
+| `testMatch`              | `["<testDir>/**/*.md", "**/*.test.md", "**/*.spec.md"]` | Globs that find test files                               |
+| `testPathIgnorePatterns` | `["/node_modules/", "/\\.git/", "/README\\.md$"]` | Regexes for paths to skip                                       |
+| `setupFiles`             | `["<testDir>/setup.md"]`                         | Markdown context for every test. The default may be missing; a configured file must exist |
+| `model`                  | Claude Code's default                            | Claude model ID                                                 |
+| `effort`                 | model default                                    | `low`, `medium`, `high`, `xhigh` or `max`                       |
+| `concurrency`            | `4`                                              | Tests checked at once (fix mode: 1)                             |
+| `timeout`                | `300000`                                         | Per-test timeout, in ms                                         |
+| `maxTurns`               | `40`                                             | Most agent turns per test                                       |
+| `maxBudgetUsd`           | none                                             | Per-test spending cap                                           |
+| `tools`                  | `["Read", "Grep", "Glob", "Bash"]`               | Claude Code tools while checking (fix mode adds `Edit`, `Write`) |
+| `retries`                | `0`                                              | Retries for a test that ended without a verdict                 |
+
+A test file can override `model`, `effort`, `timeout`, `maxTurns`,
+`maxBudgetUsd`, `tools` and `retries` in frontmatter:
+
+```md
+---
+model: claude-haiku-5-5
+timeout: 60000
+tools: [Read, Grep]
+---
+# Docs
+...
+```
+
+## CLI
+
+```
+mdtest [pattern...] [options]          Run the tests
+mdtest init [--testDir dir] [--force]  Add a tests folder, config file and npm script
+
+  -c, --config <path>         Config file (default: mdtest.config.{js,mjs,json})
+  -t, --testNamePattern <re>  Run only tests whose full name matches
+      --fix                   Let Claude change code until tests pass
+      --list                  List the tests without running them (free)
+  -b, --bail                  Stop after the first failing test
+  -j, --concurrency <n>       Tests checked at once (default 4; fix mode: 1)
+  -m, --model <id>            Claude model, e.g. claude-opus-5-5
+  -e, --effort <level>        low | medium | high | xhigh | max
+      --timeout <ms>          Per-test timeout (default 300000)
+      --maxBudgetUsd <usd>    Per-test spending cap
+      --retries <n>           Retry a test that ended without a verdict
+      --json                  Print results as JSON (Jest-like shape)
+      --outputFile <path>     Write JSON results to a file
+      --rootDir <dir>         Project directory (default: cwd)
+      --testDir <dir>         Test folder (default: tests)
+  -v, --verbose               Stream Claude's tool calls as it works
+      --version               Print the version
+```
+
+Patterns are regexes matched against test file paths, as in Jest, or paths to
+test files: `npx mdtest checkout`, `npx mdtest tests/cart.md`. The exit code
+is 1 when any test fails.
+
+`mdtest init` never overwrites a file unless you pass `--force`. It adds a
+`test` script to `package.json`, or `test:md` if `test` is already taken.
+
+## How a test is checked
+
+Each test runs in a fresh Claude session in the project directory, with the
+`Read`, `Grep`, `Glob` and `Bash` tools. Claude is told to investigate, never
+change project files, and return a structured verdict: `pass`, a one-line
+`reason`, and `evidence` as `file:line` references or commands with their
+output. A test passes only when every expectation in it holds. An
+expectation that can't be checked fails.
+
+The project's `CLAUDE.md` and `.claude/settings.json` are loaded, so project
+conventions and permission rules apply.
+
+With `--fix`, Claude can also use `Edit` and `Write`. It makes the smallest
+change that makes the test true and must not edit Markdown test files. Fix
+mode runs one test at a time and lists the files it changed under each test.
+Commit before running it, so you can review the diff.
+
+Retries apply only when Claude ends without a verdict (a timeout, an API
+error). A failing verdict is never re-rolled.
+
+## CI
+
+```yaml
+# .github/workflows/mdtest.yml
+name: mdtest
+on: [pull_request]
+jobs:
+  mdtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx mdtest --outputFile mdtest-results.json
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+## Cost and speed
+
+Every test is a Claude session, so a run costs money and takes seconds per
+test. The summary prints the total cost. To keep it down:
+
+- Use `--list` (free) while writing tests.
+- Run a slice with `-t` or a file pattern.
+- Use a lower `effort` or a smaller `model` for simple checks.
+- Set `maxBudgetUsd` as a per-test cap.
+- Keep `setup.md` specific, so Claude doesn't have to search for things.
+
+## Library
+
+```js
+import { run, collect, parse, defaultReporter } from '@rickycourtes/mdtest';
+
+const summary = await run({ rootDir: '.', reporter: defaultReporter() });
+process.exitCode = summary.success ? 0 : 1;
+```
+
+`run` accepts a `verify(test, options)` function in place of Claude, for
+example to try a reporter without API calls. mdtest's own tests are Markdown
+files in `tests/`.
+
+## Try the example
+
+```bash
+git clone https://github.com/rickycourtes/mdtest && cd mdtest && npm i
+npm run example          # checks example/tests/cart.md
+npm run example -- --fix # Claude implements the discount code
+```
+
+`applies a discount code` fails on purpose. `--fix` makes it pass by
+editing `example/src/cart.js`.
+
+## License
+
+MIT

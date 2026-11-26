@@ -1,0 +1,55 @@
+{
+  "name": "@rickycourtes/mdtest",
+  "version": "0.1.1",
+  "description": "Tests written in Markdown, checked by Claude. A Jest-style runner with no test code: describe behaviour in plain language and Claude verifies it against your project.",
+  "type": "module",
+  "bin": {
+    "mdtest": "bin/mdtest.js"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./schema.json": "./schema.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "src",
+    "schema.json",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "node bin/mdtest.js",
+    "example": "node bin/mdtest.js --rootDir example"
+  },
+  "engines": {
+    "node": ">=20.3"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.332"
+  },
+  "keywords": [
+    "test",
+    "testing",
+    "test-runner",
+    "markdown",
+    "claude",
+    "anthropic",
+    "ai",
+    "llm",
+    "jest",
+    "spec",
+    "bdd",
+    "tdd"
+  ],
+  "author": "Ricky Courtes",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rickycourtes/mdtest.git"
+  },
+  "homepage": "https://github.com/rickycourtes/mdtest#readme",
+  "bugs": "https://github.com/rickycourtes/mdtest/issues",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  }
+}
