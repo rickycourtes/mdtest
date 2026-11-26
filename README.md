@@ -47,12 +47,19 @@ Cost:        $0.0312
 Then `npx mdtest --fix` has Claude change the code until the failing tests
 pass. The Markdown is the spec.
 
+Claude checks each test once. While it checks, it also writes a small Node
+script that tests the same thing, and mdtest saves it in `.mdtest/`. Later
+runs execute those scripts with no Claude: they give the same answer every
+time, take milliseconds and cost $0, until you edit the test's text. See
+[Compiled tests](#compiled-tests).
+
 - [Quick start](#quick-start)
 - [Project layout](#project-layout)
 - [Writing tests](#writing-tests)
 - [Configuration](#configuration)
 - [CLI](#cli)
 - [How a test is checked](#how-a-test-is-checked)
+- [Compiled tests](#compiled-tests)
 - [CI](#ci)
 - [Cost and speed](#cost-and-speed)
 - [Library](#library)
@@ -172,9 +179,11 @@ Unknown keys are an error, so a typo doesn't silently do nothing.
 | `maxBudgetUsd`           | none                                             | Per-test spending cap                                           |
 | `tools`                  | `["Read", "Grep", "Glob", "Bash"]`               | Claude Code tools while checking (fix mode adds `Edit`, `Write`) |
 | `retries`                | `0`                                              | Retries for a test that ended without a verdict                 |
+| `compile`                | `true`                                           | Compile each test into a replay script and replay it after      |
+| `cacheDir`               | `".mdtest"`                                      | Folder for the replay scripts, relative to `rootDir`. Commit it |
 
 A test file can override `model`, `effort`, `timeout`, `maxTurns`,
-`maxBudgetUsd`, `tools` and `retries` in frontmatter:
+`maxBudgetUsd`, `tools`, `retries` and `compile` in frontmatter:
 
 ```md
 ---
@@ -195,6 +204,9 @@ mdtest init [--testDir dir] [--force]  Add a tests folder, config file and npm s
   -c, --config <path>         Config file (default: mdtest.config.{js,mjs,json})
   -t, --testNamePattern <re>  Run only tests whose full name matches
       --fix                   Let Claude change code until tests pass
+      --replay                Run only compiled scripts, never Claude (CI, hooks);
+                              a test with no script for its text fails
+      --recompile             Ignore compiled scripts and compile again
       --list                  List the tests without running them (free)
   -b, --bail                  Stop after the first failing test
   -j, --concurrency <n>       Tests checked at once (default 4; fix mode: 1)
@@ -238,6 +250,44 @@ Commit before running it, so you can review the diff.
 Retries apply only when Claude ends without a verdict (a timeout, an API
 error). A failing verdict is never re-rolled.
 
+## Compiled tests
+
+The first time mdtest meets a test, Claude checks it as above and also writes
+its replay script: a standalone Node ES module that checks the same
+expectations through the project's real interfaces (its modules, commands or
+servers) and exits 0 only when they all hold. Claude runs the script before
+returning it. mdtest then runs it a second time itself, and keeps it only
+when its result agrees with Claude's verdict. A script that disagrees is
+dropped, the test reports Claude's verdict, and a `!` line under it says why.
+
+```
+.mdtest/tests/cart/cart-totals-applies-a-discount-code-3fa2c1.mjs
+```
+
+Each script is keyed by a hash of its test's name, body and context
+(including setup files). Until that text changes, every run replays the
+script with `node`, from the project root, under the test's `timeout`. Its
+whole process group is killed when it ends, so a server it starts can't
+outlive it. A failing replay shows the assertion message from the script.
+
+- Edit a test, or a setup file it reads, and only the tests whose text
+  changed are compiled again. Changing the code under test never recompiles:
+  the script is the test, and it runs against the new code.
+- A full run (no pattern, `-t` or `only:`) deletes the scripts of tests that
+  no longer exist.
+- `--recompile` compiles again, for example after a refactor the test
+  doesn't mention breaks a script that reached too far in.
+- `--replay` never calls Claude. A test with no script for its current text
+  fails, so CI notices a test nobody compiled.
+- `compile: false`, in the config or a file's frontmatter, keeps Claude as
+  the judge on every run, for checks a script can't make (prose, design,
+  judgement). `--replay` skips those tests.
+- Fix mode never uses or writes scripts. After a fix, a normal run replays
+  the existing script against the fixed code.
+
+Commit `.mdtest/`. Then a clone or CI replays every compiled test with no
+credential, and code review shows exactly what each test checks.
+
 ## CI
 
 ```yaml
@@ -252,15 +302,18 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
-      - run: npx mdtest --outputFile mdtest-results.json
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - run: npx mdtest --replay --outputFile mdtest-results.json
 ```
+
+With `.mdtest/` committed, `--replay` needs no `ANTHROPIC_API_KEY`. Drop
+`--replay` and add the key to have CI compile new or edited tests too.
 
 ## Cost and speed
 
-Every test is a Claude session, so a run costs money and takes seconds per
-test. The summary prints the total cost. To keep it down:
+Compiling a test is a Claude session: seconds and a few cents. Replaying it
+is a Node process: milliseconds and $0. The summary prints the total cost and
+a `Scripts:` line with how many tests replayed, compiled, could not compile,
+and were pruned. To keep compiles down:
 
 - Use `--list` (free) while writing tests.
 - Run a slice with `-t` or a file pattern.
@@ -278,7 +331,10 @@ process.exitCode = summary.success ? 0 : 1;
 ```
 
 `run` accepts a `verify(test, options)` function in place of Claude, for
-example to try a reporter without API calls. mdtest's own tests are Markdown
+example to try a reporter without API calls. A custom `verify` turns
+compiling off unless you also pass `compile(test, options)`, a verifier whose
+verdict carries the replay script as `script`. `run` also takes `replay` and
+`recompile`, like the CLI flags. mdtest's own tests are Markdown
 files in `tests/`.
 
 ## Try the example

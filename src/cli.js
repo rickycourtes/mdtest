@@ -19,6 +19,9 @@ Options
   -c, --config <path>         Config file (default: mdtest.config.{js,mjs,json})
   -t, --testNamePattern <re>  Run only tests whose full name matches
       --fix                   Let Claude change code until tests pass
+      --replay                Run only compiled scripts, never Claude (CI, hooks);
+                              a test with no script for its text fails
+      --recompile             Ignore compiled scripts and compile again
       --list                  List the tests without running them (free)
   -b, --bail                  Stop after the first failing test
   -j, --concurrency <n>       Tests checked at once (default 4; fix mode: 1)
@@ -45,6 +48,8 @@ export async function main(argv) {
     options: {
       testNamePattern: { type: 'string', short: 't' },
       fix: { type: 'boolean' },
+      replay: { type: 'boolean' },
+      recompile: { type: 'boolean' },
       list: { type: 'boolean' },
       bail: { type: 'boolean', short: 'b' },
       concurrency: { type: 'string', short: 'j' },
@@ -89,6 +94,8 @@ export async function main(argv) {
     patterns: positionals,
     testNamePattern: values.testNamePattern,
     fix: values.fix,
+    replay: values.replay,
+    recompile: values.recompile,
     bail: values.bail,
     config: {
       testDir: values.testDir,

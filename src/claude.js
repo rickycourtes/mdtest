@@ -40,8 +40,32 @@ const FIX_SYSTEM = `You are a developer working test-first. Each test is written
 - pass is true only if the test holds after your changes. List each file you changed in changes.
 - The reason is one or two plain sentences. Evidence is file:line references, or a command and the part of its output that decided it.`;
 
+const COMPILE_SCHEMA = {
+  ...VERDICT_SCHEMA,
+  required: [...VERDICT_SCHEMA.required, 'script'],
+  properties: {
+    ...VERDICT_SCHEMA.properties,
+    script: {
+      type: 'string',
+      description: 'The replay script: the full source of a standalone Node ES module',
+    },
+  },
+};
+
+// The contract for a replay script. mdtest saves it, keyed by a hash of the
+// test's text, and runs it instead of Claude until that text changes.
+const COMPILE_RULES = `You also write the test's replay script: a standalone Node program that checks the same expectations with no AI, so later runs are deterministic, fast and free. mdtest saves it and runs it as \`node <script>\` with the working directory set to the project root, until the test's text changes.
+
+- One ES module, Node 20 or later. Import only node: built-ins and packages the project already has installed. Resolve project paths from process.cwd(), never from import.meta.url: the script is stored in another folder.
+- Exit 0 when every expectation holds. When one fails, throw (node:assert/strict is best) with a message that names the expectation and shows the actual value. Exit non-zero if anything cannot be checked.
+- Check behaviour through the project's real interfaces: run its commands, import its modules, call its servers. Read source text only when the test is about source text.
+- Assert exactly what the test states, as strictly as it states it, and nothing it doesn't, so a refactor the test doesn't mention never breaks the script.
+- Self-contained and parallel-safe: start and stop everything it needs (servers, databases, temp folders) itself. Scripts run several at a time, so take free ports (listen on port 0, or probe) instead of fixed ones, keep scratch files under os.tmpdir() in a folder of its own, and stop every child process in a finally block, on failure too. Finish well inside the test timeout.
+- Never change project files, never reach the network beyond localhost, never call Claude.
+- Before you return it, write it to a scratch file in the system temp directory and run it from the project root. Its exit code must agree with your verdict: exit 0 when the test passes, non-zero when it fails. Fix the script until it does.`;
+
 /**
- * @typedef {{ pass: boolean, reason: string, evidence: string[], changes?: string[] }} Verdict
+ * @typedef {{ pass: boolean, reason: string, evidence: string[], changes?: string[], script?: string }} Verdict
  * @typedef {{
  *   verdict?: Verdict, error?: string, costUsd: number, turns: number, durationMs: number,
  * }} VerifyResult
@@ -69,7 +93,29 @@ export function buildPrompt(test, fix = false) {
 }
 
 /** @type {Verifier} */
-export async function verifyWithClaude(test, options) {
+export function verifyWithClaude(test, options) {
+  return ask(buildPrompt(test, options.fix), options.fix ? FIX_SYSTEM : VERIFY_SYSTEM, VERDICT_SCHEMA, options);
+}
+
+/**
+ * Checks a test like verifyWithClaude, and also writes the replay script:
+ * a standalone Node program that checks the same thing with no Claude. The
+ * script comes back on the verdict as `script`.
+ * @type {Verifier}
+ */
+export function compileWithClaude(test, options) {
+  const prompt = `${buildPrompt(test)}\n\nAlso write the replay script for this test, run it, and return it as script.`;
+  return ask(prompt, `${VERIFY_SYSTEM}\n\n${COMPILE_RULES}`, COMPILE_SCHEMA, options);
+}
+
+/**
+ * @param {string} prompt
+ * @param {string} systemPrompt
+ * @param {object} schema
+ * @param {VerifyOptions} options
+ * @returns {Promise<VerifyResult>}
+ */
+async function ask(prompt, systemPrompt, schema, options) {
   const { query } = await import('@anthropic-ai/claude-agent-sdk');
   const started = Date.now();
   const tools = options.fix ? [...new Set([...options.tools, 'Edit', 'Write'])] : options.tools;
@@ -81,12 +127,12 @@ export async function verifyWithClaude(test, options) {
   const out = { costUsd: 0, turns: 0, durationMs: 0 };
   try {
     const stream = query({
-      prompt: buildPrompt(test, options.fix),
+      prompt,
       options: {
         cwd: options.cwd,
         model: options.model,
         effort: /** @type {any} */ (options.effort),
-        systemPrompt: options.fix ? FIX_SYSTEM : VERIFY_SYSTEM,
+        systemPrompt,
         tools,
         allowedTools: tools,
         disallowedTools: options.fix ? [] : ['Edit', 'Write', 'NotebookEdit'],
@@ -95,7 +141,7 @@ export async function verifyWithClaude(test, options) {
         persistSession: false,
         maxTurns: options.maxTurns,
         maxBudgetUsd: options.maxBudgetUsd,
-        outputFormat: { type: 'json_schema', schema: VERDICT_SCHEMA },
+        outputFormat: { type: 'json_schema', schema },
         abortController,
       },
     });
@@ -150,6 +196,7 @@ function toVerdict(value) {
     reason: String(o.reason ?? ''),
     evidence: Array.isArray(o.evidence) ? o.evidence.map(String) : [],
     ...(Array.isArray(o.changes) ? { changes: o.changes.map(String) } : {}),
+    ...(typeof o.script === 'string' && o.script.trim() ? { script: o.script } : {}),
   };
 }
 

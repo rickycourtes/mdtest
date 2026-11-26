@@ -51,7 +51,8 @@ export function defaultReporter(opts = {}) {
         for (; i < path.length; i++) out(`${'  '.repeat(i + 1)}${path[i]}`);
         shown = path;
         const pad = '  '.repeat(path.length + 1);
-        const extra = r.durationMs ? c.dim(` (${time(r.durationMs)})`) : '';
+        const how = r.source === 'replay' || r.source === 'compiled' ? `, ${r.source}` : '';
+        const extra = r.durationMs ? c.dim(` (${time(r.durationMs)}${how})`) : '';
         if (r.status === 'passed') out(`${pad}${c.green('✓')} ${c.dim(r.test.name)}${extra}`);
         else if (r.status === 'failed') out(`${pad}${c.red('✕')} ${r.test.name}${extra}`);
         else if (r.status === 'skipped') out(`${pad}${c.yellow('○')} ${c.dim(`skipped ${r.test.name}`)}`);
@@ -59,6 +60,7 @@ export function defaultReporter(opts = {}) {
         if (fixMode && r.verdict?.changes?.length) {
           for (const ch of r.verdict.changes) out(`${pad}  ${c.cyan('±')} ${c.dim(ch)}`);
         }
+        if (r.cacheNote) out(`${pad}  ${c.yellow('!')} ${c.dim(r.cacheNote)}`);
       }
       for (const r of results.filter((x) => x.status === 'failed')) {
         out();
@@ -95,6 +97,15 @@ export function defaultReporter(opts = {}) {
       ], summary.results.length)}`);
       out(`${c.bold('Time:       ')} ${time(summary.durationMs)}`);
       out(`${c.bold('Cost:       ')} ${money(summary.costUsd)}`);
+      const by = (s) => summary.results.filter((r) => r.source === s).length;
+      const uncached = summary.results.filter((r) => r.cacheNote).length;
+      const compiledLine = [
+        [by('replay'), 'replayed'],
+        [by('compiled'), 'compiled'],
+        [uncached, 'not compiled'],
+        [summary.pruned?.length ?? 0, 'pruned'],
+      ].filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`).join(', ');
+      if (compiledLine) out(`${c.bold('Scripts:    ')} ${compiledLine}`);
       if (summary.bailed) out(c.dim('Bailed after the first failure.'));
       out(c.dim('Ran all Markdown test suites.'));
     },
@@ -145,6 +156,9 @@ export function toJSON(summary) {
         durationMs: r.durationMs,
         costUsd: r.costUsd,
         attempts: r.attempts,
+        ...(r.source ? { source: r.source } : {}),
+        ...(r.script ? { script: r.script } : {}),
+        ...(r.cacheNote ? { cacheNote: r.cacheNote } : {}),
         reason: r.verdict?.reason ?? r.error,
         evidence: r.verdict?.evidence ?? [],
         ...(r.verdict?.changes ? { changes: r.verdict.changes } : {}),

@@ -1,8 +1,9 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from './parse.js';
 import { findTestFiles, loadConfig, readSetupFiles } from './discover.js';
-import { verifyWithClaude } from './claude.js';
+import { compileWithClaude, verifyWithClaude } from './claude.js';
+import { exitText, lookup, prune, replay, replayReason, stage, store } from './cache.js';
 
 /**
  * @typedef {import('./parse.js').TestCase} TestCase
@@ -11,10 +12,11 @@ import { verifyWithClaude } from './claude.js';
  * @typedef {{
  *   test: TestCase, status: Status, durationMs: number, costUsd: number, attempts: number,
  *   verdict?: import('./claude.js').Verdict, error?: string,
+ *   source?: 'claude' | 'compiled' | 'replay', script?: string, cacheNote?: string,
  * }} TestResult
  * @typedef {{
  *   files: { file: string, results: TestResult[] }[], results: TestResult[],
- *   durationMs: number, costUsd: number, success: boolean, bailed: boolean,
+ *   durationMs: number, costUsd: number, success: boolean, bailed: boolean, pruned: string[],
  * }} RunSummary
  * @typedef {{
  *   onStart?: (info: { files: TestFile[], fix: boolean }) => void,
@@ -27,8 +29,19 @@ import { verifyWithClaude } from './claude.js';
  * @typedef {{
  *   rootDir?: string, configPath?: string, patterns?: string[], testNamePattern?: string, fix?: boolean, bail?: boolean,
  *   verbose?: boolean, verify?: import('./claude.js').Verifier, reporter?: Reporter,
+ *   compile?: import('./claude.js').Verifier, recompile?: boolean, replay?: boolean,
  *   config?: Partial<import('./discover.js').Config>,
  * }} RunOptions
+ *
+ * compile is the verifier that also returns a replay script. It defaults to
+ * compileWithClaude, unless a custom verify is given without one: then tests
+ * are never compiled. replay runs only compiled scripts and never calls
+ * Claude; a test with no script for its current text fails. recompile
+ * ignores the scripts there are and compiles every test again.
+ *
+ * @typedef {{
+ *   on: boolean, compile?: import('./claude.js').Verifier, recompile: boolean, replayOnly: boolean,
+ * }} CacheMode
  */
 
 /**
@@ -65,6 +78,14 @@ export async function run(options = {}) {
   // Fixes edit the project, so they run one at a time.
   const concurrency = fix ? 1 : Math.max(1, Number(config.concurrency) || 1);
   const bail = new AbortController();
+  const compile = options.compile ?? (options.verify ? undefined : compileWithClaude);
+  /** @type {CacheMode} */
+  const cache = {
+    on: config.compile !== false && !fix && Boolean(compile || options.replay),
+    compile: options.replay ? undefined : compile,
+    recompile: Boolean(options.recompile) && !options.replay,
+    replayOnly: Boolean(options.replay),
+  };
 
   reporter.onStart?.({ files, fix });
 
@@ -107,7 +128,7 @@ export async function run(options = {}) {
         continue;
       }
       reporter.onTestStart?.(test);
-      const result = await runOne(test, { ...config, ...pick(opts) }, verify, fix, bail.signal, reporter);
+      const result = await runOne(test, { ...config, ...pick(opts) }, verify, fix, bail.signal, reporter, cache);
       finish(result);
       if (options.bail && result.status === 'failed') bail.abort();
     }
@@ -115,6 +136,13 @@ export async function run(options = {}) {
   await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
 
   const all = files.flatMap((f) => /** @type {TestResult[]} */ (byFile.get(f.file)));
+  // Scripts of deleted or renamed tests go, but only when every test was in
+  // this run: a filtered run would delete the scripts it left out.
+  const whole = !options.patterns?.length && !options.testNamePattern && !bail.signal.aborted &&
+    !files.some((f) => f.tests.some((t) => t.mode === 'only'));
+  const pruned = cache.on && whole
+    ? await prune(config.rootDir, String(config.cacheDir), files.flatMap((f) => f.tests))
+    : [];
   /** @type {RunSummary} */
   const summary = {
     files: files.map((f) => ({ file: f.file, results: /** @type {TestResult[]} */ (byFile.get(f.file)) })),
@@ -123,6 +151,7 @@ export async function run(options = {}) {
     costUsd: all.reduce((s, r) => s + r.costUsd, 0),
     success: all.every((r) => r.status !== 'failed'),
     bailed: bail.signal.aborted,
+    pruned,
   };
   reporter.onDone?.(summary);
   return summary;
@@ -135,9 +164,79 @@ export async function run(options = {}) {
  * @param {boolean} fix
  * @param {AbortSignal} bailSignal
  * @param {Reporter} reporter
+ * @param {CacheMode} cache
  * @returns {Promise<TestResult>}
  */
-async function runOne(test, config, verify, fix, bailSignal, reporter) {
+async function runOne(test, config, verify, fix, bailSignal, reporter, cache) {
+  // A test that opts out of compiling needs Claude, which --replay never calls.
+  if (cache.replayOnly && config.compile === false) {
+    return { test, status: 'skipped', durationMs: 0, costUsd: 0, attempts: 0 };
+  }
+  if (!cache.on || config.compile === false) return { ...(await askClaude(test, config, verify, fix, bailSignal, reporter)), source: 'claude' };
+
+  const started = Date.now();
+  const { rootDir } = config;
+  const cacheDir = String(config.cacheDir);
+  const timeout = Number(config.timeout);
+  const found = cache.recompile ? undefined : await lookup(rootDir, cacheDir, test);
+  if (found) {
+    const r = await replay(rootDir, found, { timeout, signal: bailSignal });
+    return {
+      test,
+      status: r.pass ? 'passed' : 'failed',
+      durationMs: Date.now() - started,
+      costUsd: 0,
+      attempts: 1,
+      source: 'replay',
+      script: found,
+      verdict: {
+        pass: r.pass,
+        reason: r.pass ? 'Replay script passed.' : replayReason(r),
+        evidence: [`node ${found}`],
+      },
+    };
+  }
+  if (!cache.compile) {
+    return {
+      test,
+      status: 'failed',
+      durationMs: 0,
+      costUsd: 0,
+      attempts: 0,
+      error: 'Not compiled: no replay script matches this test\'s text. Run mdtest without --replay to compile it.',
+    };
+  }
+
+  const result = await askClaude(test, config, cache.compile, false, bailSignal, reporter);
+  const { script, ...verdict } = result.verdict ?? {};
+  if (!result.verdict) return { ...result, source: 'claude' };
+  const out = { ...result, verdict: /** @type {import('./claude.js').Verdict} */ (verdict), source: /** @type {const} */ ('claude') };
+  if (!script) return { ...out, cacheNote: 'Not compiled: Claude returned no replay script.' };
+
+  // Keep the script only if it agrees with Claude when mdtest runs it itself.
+  const trial = await stage(rootDir, cacheDir, test, script);
+  const r = await replay(rootDir, trial, { timeout, signal: bailSignal });
+  await rm(join(rootDir, trial), { force: true });
+  if (bailSignal.aborted) return out;
+  if (r.pass !== verdict.pass) {
+    const said = r.pass ? 'passed' : r.output && !r.timedOut ? `failed: ${replayReason(r).split('\n')[0]}` : exitText(r);
+    return { ...out, cacheNote: `Not compiled: Claude's verdict is ${verdict.pass ? 'pass' : 'fail'}, but its replay script ${said}` };
+  }
+  const saved = await store(rootDir, cacheDir, test, script);
+  return { ...out, durationMs: Date.now() - started, source: 'compiled', script: saved };
+}
+
+/**
+ * Asks Claude (or the given verifier) for a verdict, retrying only when none came.
+ * @param {TestCase} test
+ * @param {import('./discover.js').Config} config
+ * @param {import('./claude.js').Verifier} verify
+ * @param {boolean} fix
+ * @param {AbortSignal} bailSignal
+ * @param {Reporter} reporter
+ * @returns {Promise<TestResult>}
+ */
+async function askClaude(test, config, verify, fix, bailSignal, reporter) {
   const started = Date.now();
   let costUsd = 0;
   let attempts = 0;
@@ -177,6 +276,6 @@ async function runOne(test, config, verify, fix, bailSignal, reporter) {
 
 /** Per-file frontmatter keys that may override the config. */
 function pick(opts) {
-  const keys = ['model', 'effort', 'timeout', 'maxTurns', 'maxBudgetUsd', 'tools', 'retries'];
+  const keys = ['model', 'effort', 'timeout', 'maxTurns', 'maxBudgetUsd', 'tools', 'retries', 'compile'];
   return Object.fromEntries(keys.filter((k) => opts[k] !== undefined).map((k) => [k, opts[k]]));
 }

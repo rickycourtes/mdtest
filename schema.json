@@ -75,6 +75,16 @@
       "minimum": 0,
       "default": 0,
       "description": "Retries for a test that ended without a verdict (timeout, API error). Failing verdicts are never retried."
+    },
+    "compile": {
+      "type": "boolean",
+      "default": true,
+      "description": "Have Claude write a replay script for each test on its first run, then run that script instead of Claude until the test's text changes."
+    },
+    "cacheDir": {
+      "type": "string",
+      "default": ".mdtest",
+      "description": "Folder, relative to rootDir, that holds the replay scripts. Commit it so CI can replay with no credential."
     }
   }
 }
