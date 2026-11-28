@@ -24,6 +24,8 @@ export const DEFAULTS = {
   retries: 0,
   /** Compile each test into a replay script on its first run, and replay it after. */
   compile: true,
+  /** Keep a compiled script only if it fails against a breaking edit Claude names. */
+  mutationCheck: true,
   /** Folder, relative to rootDir, that holds the replay scripts. Commit it. */
   cacheDir: '.mdtest',
   /**

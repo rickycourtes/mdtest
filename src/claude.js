@@ -49,6 +49,17 @@ const COMPILE_SCHEMA = {
       type: 'string',
       description: 'The replay script: the full source of a standalone Node ES module',
     },
+    mutation: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['file', 'search', 'replace'],
+      description: 'Only when pass is true: a small edit to the code under test that breaks what the test checks, so the script must fail',
+      properties: {
+        file: { type: 'string', description: 'Path of a project source file, relative to the project root' },
+        search: { type: 'string', description: 'Exact text in that file, found once' },
+        replace: { type: 'string', description: 'What to put in its place' },
+      },
+    },
   },
 };
 
@@ -62,10 +73,14 @@ const COMPILE_RULES = `You also write the test's replay script: a standalone Nod
 - Assert exactly what the test states, as strictly as it states it, and nothing it doesn't, so a refactor the test doesn't mention never breaks the script.
 - Self-contained and parallel-safe: start and stop everything it needs (servers, databases, temp folders) itself. Scripts run several at a time, so take free ports (listen on port 0, or probe) instead of fixed ones, keep scratch files under os.tmpdir() in a folder of its own, and stop every child process in a finally block, on failure too. Finish well inside the test timeout.
 - Never change project files, never reach the network beyond localhost, never call Claude.
-- Before you return it, write it to a scratch file in the system temp directory and run it from the project root. Its exit code must agree with your verdict: exit 0 when the test passes, non-zero when it fails. Fix the script until it does.`;
+- Before you return it, write it to a scratch file in the system temp directory and run it from the project root. Its exit code must agree with your verdict: exit 0 when the test passes, non-zero when it fails. Fix the script until it does.
+- When the test passes, also return a mutation: one small edit to the code under test (not to tests, config, fixtures or node_modules) that breaks an expectation the test states, as a file path relative to the project root, exact text found once in that file, and its replacement. mdtest applies it in a temporary copy of the project and keeps the script only if it fails there, so a script that cannot fail is never saved. Check it yourself: apply it in a copy under the system temp directory, never in the project, and confirm the script fails.`;
 
 /**
- * @typedef {{ pass: boolean, reason: string, evidence: string[], changes?: string[], script?: string }} Verdict
+ * @typedef {{ file: string, search: string, replace: string }} Mutation
+ * @typedef {{
+ *   pass: boolean, reason: string, evidence: string[], changes?: string[], script?: string, mutation?: Mutation,
+ * }} Verdict
  * @typedef {{
  *   verdict?: Verdict, error?: string, costUsd: number, turns: number, durationMs: number,
  * }} VerifyResult
@@ -242,7 +257,14 @@ function toVerdict(value) {
     evidence: Array.isArray(o.evidence) ? o.evidence.map(String) : [],
     ...(Array.isArray(o.changes) ? { changes: o.changes.map(String) } : {}),
     ...(typeof o.script === 'string' && o.script.trim() ? { script: o.script } : {}),
+    ...(toMutation(o.mutation) ?? {}),
   };
+}
+
+/** @param {any} m @returns {{ mutation: Mutation } | undefined} */
+function toMutation(m) {
+  if (!m || typeof m !== 'object' || typeof m.file !== 'string' || typeof m.search !== 'string' || !m.search) return undefined;
+  return { mutation: { file: m.file, search: m.search, replace: String(m.replace ?? '') } };
 }
 
 /** @param {{ name: string, input: any }} block */

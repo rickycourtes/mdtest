@@ -229,6 +229,7 @@ Unknown keys are an error, so a typo doesn't silently do nothing.
 | `tools`                  | `["Read", "Grep", "Glob", "Bash"]`               | Claude Code tools while checking (fix mode adds `Edit`, `Write`) |
 | `retries`                | `0`                                              | Retries for a test that ended without a verdict                 |
 | `compile`                | `true`                                           | Compile each test into a replay script and replay it after      |
+| `mutationCheck`          | `true`                                           | Keep a passing test's script only if it fails on a breaking edit |
 | `cacheDir`               | `".mdtest"`                                      | Folder for the replay scripts, relative to `rootDir`. Commit it |
 | `sandbox`                | `false`                                          | Run Claude's commands in the SDK sandbox. See [Security](#security) |
 
@@ -343,6 +344,11 @@ outlive it. A failing replay shows the assertion message from the script.
 - `compile: false`, in the config or a file's frontmatter, keeps Claude as
   the judge on every run, for checks a script can't make (prose, design,
   judgement). `--replay` skips those tests.
+- A script that exits 0 proves little if it can't fail. So for a passing
+  test Claude also names a `mutation`, a small edit that breaks the code
+  under test. mdtest applies it in a temporary copy of the project
+  (`node_modules` linked, not copied) and keeps the script only if it fails
+  there. Turn this off with `mutationCheck: false`.
 - Fix mode never uses or writes scripts. After a fix, a normal run replays
   the existing script against the fixed code.
 
