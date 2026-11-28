@@ -53,6 +53,7 @@ runs execute those scripts with no Claude: they give the same answer every
 time, take milliseconds and cost $0, until you edit the test's text. See
 [Compiled tests](#compiled-tests).
 
+- [Why mdtest](#why-mdtest)
 - [Quick start](#quick-start)
 - [Project layout](#project-layout)
 - [Writing tests](#writing-tests)
@@ -63,6 +64,53 @@ time, take milliseconds and cost $0, until you edit the test's text. See
 - [CI](#ci)
 - [Cost and speed](#cost-and-speed)
 - [Library](#library)
+
+## Why mdtest
+
+**The spec and the test are the same file.** A test is a sentence about
+behaviour, so product owners, reviewers and new teammates can read it. When the
+behaviour changes, you edit the sentence, and nothing else can fall out of
+date.
+
+**No test code to maintain.** There are no mocks, fixtures, page objects or
+helper files. Each replay script checks only what its test states, so a
+refactor the test doesn't mention doesn't break it. When a test does break,
+the failure says why and gives the `file:line` or the command output that
+shows it.
+
+**One runner for every layer and every language.** The same Markdown can check
+a function, a CLI, an HTTP endpoint, a build output or a migration, in any
+language, because Claude uses your project's own commands. You don't need a
+separate harness for each kind of test.
+
+**Deterministic and free after the first run.** Claude checks each test once
+and compiles it to a plain Node script. Later runs, CI included, replay those
+scripts in milliseconds for $0, with no API key, until you edit the test. You
+pay for Claude only when a test is new or changed. See
+[Compiled tests](#compiled-tests).
+
+**Reviewable.** The compiled scripts are committed in `.mdtest/`, so a pull
+request shows the test's text and the exact code that checks it.
+
+**Test-first in practice.** Write the behaviour you want, see it fail, and run
+`--fix` to have Claude write the smallest change that makes it pass, without
+being able to touch the spec.
+
+**Nothing to migrate.** mdtest runs alongside Jest, Vitest, pytest or anything
+else. It uses Jest's conventions (`describe` and `it` as headings, `skip:`,
+`only:`, `todo:`, `-t`, `--bail`, JSON results), so it feels familiar from the
+first run.
+
+### When to keep your current runner
+
+Start by adding mdtest next to your existing suite, not by replacing it. It is
+strongest for acceptance, integration and contract tests, the checks people
+describe in words. Keep code-based tests for:
+
+- fine-grained unit tests on hot paths, where you need thousands of cases
+  per second, including property-based and fuzz tests
+- code-coverage gates (mdtest doesn't report coverage yet)
+- checks that need exact control of time, randomness or mocked I/O
 
 ## Quick start
 
