@@ -28,7 +28,7 @@ import { exitText, lookup, prune, replay, replayReason, stage, store } from './c
  * }} Reporter
  * @typedef {{
  *   rootDir?: string, configPath?: string, patterns?: string[], testNamePattern?: string, fix?: boolean, bail?: boolean,
- *   verbose?: boolean, verify?: import('./claude.js').Verifier, reporter?: Reporter,
+ *   skipUncompiled?: boolean, verbose?: boolean, verify?: import('./claude.js').Verifier, reporter?: Reporter,
  *   compile?: import('./claude.js').Verifier, recompile?: boolean, replay?: boolean,
  *   config?: Partial<import('./discover.js').Config>,
  * }} RunOptions
@@ -40,7 +40,7 @@ import { exitText, lookup, prune, replay, replayReason, stage, store } from './c
  * ignores the scripts there are and compiles every test again.
  *
  * @typedef {{
- *   on: boolean, compile?: import('./claude.js').Verifier, recompile: boolean, replayOnly: boolean,
+ *   on: boolean, skipMissing?: boolean, compile?: import('./claude.js').Verifier, recompile: boolean, replayOnly: boolean,
  * }} CacheMode
  */
 
@@ -85,6 +85,7 @@ export async function run(options = {}) {
     compile: options.replay ? undefined : compile,
     recompile: Boolean(options.recompile) && !options.replay,
     replayOnly: Boolean(options.replay),
+    skipMissing: Boolean(options.replay && options.skipUncompiled),
   };
 
   reporter.onStart?.({ files, fix });
@@ -195,6 +196,9 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache) {
         evidence: [`node ${found}`],
       },
     };
+  }
+  if (!cache.compile && cache.skipMissing) {
+    return { test, status: 'skipped', durationMs: 0, costUsd: 0, attempts: 0 };
   }
   if (!cache.compile) {
     return {

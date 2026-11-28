@@ -167,6 +167,78 @@ export function toJSON(summary) {
   };
 }
 
+const failureText = (r) => {
+  const reason = r.verdict?.reason || r.error || 'Failed';
+  const evidence = r.verdict?.evidence ?? [];
+  return evidence.length ? `${reason}\n\nEvidence:\n${evidence.map((e) => `- ${e}`).join('\n')}` : reason;
+};
+
+// Characters XML 1.0 cannot carry are dropped; the rest are escaped.
+const xmlText = (s) =>
+  String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const xml = (s) => xmlText(s).replace(/"/g, '&quot;').replace(/\r/g, '&#13;').replace(/\n/g, '&#10;');
+const secs = (ms) => (ms / 1000).toFixed(3);
+
+/**
+ * JUnit XML: a testsuite per test file, a testcase per test. A failure's
+ * message is the reason; its body adds the evidence. Skipped and todo tests
+ * carry <skipped/>. Times are in seconds.
+ * @param {import('./run.js').RunSummary} summary
+ */
+export function toJUnit(summary) {
+  const count = (rs, st) => rs.filter((r) => r.status === st).length;
+  const skipped = (rs) => count(rs, 'skipped') + count(rs, 'todo');
+  const all = summary.results;
+  const out = ['<?xml version="1.0" encoding="UTF-8"?>'];
+  out.push(
+    `<testsuites name="mdtest" tests="${all.length}" failures="${count(all, 'failed')}" ` +
+      `skipped="${skipped(all)}" time="${secs(summary.durationMs)}">`,
+  );
+  for (const f of summary.files) {
+    const rs = f.results;
+    out.push(
+      `  <testsuite name="${xml(f.file)}" file="${xml(f.file)}" tests="${rs.length}" failures="${count(rs, 'failed')}" ` +
+        `skipped="${skipped(rs)}" time="${secs(rs.reduce((s, r) => s + r.durationMs, 0))}">`,
+    );
+    for (const r of rs) {
+      const head = `    <testcase classname="${xml(f.file)}" name="${xml(r.test.fullName)}" file="${xml(f.file)}" line="${r.test.line}" time="${secs(r.durationMs)}"`;
+      if (r.status === 'passed') out.push(`${head}/>`);
+      else if (r.status === 'failed') {
+        const reason = r.verdict?.reason || r.error || 'Failed';
+        out.push(`${head}>`, `      <failure message="${xml(reason)}" type="AssertionError">${xmlText(failureText(r))}</failure>`, '    </testcase>');
+      } else {
+        out.push(`${head}>`, `      <skipped message="${r.status}"/>`, '    </testcase>');
+      }
+    }
+    out.push('  </testsuite>');
+  }
+  out.push('</testsuites>', '');
+  return out.join('\n');
+}
+
+// GitHub workflow commands: data escapes % \r \n; properties also : and ,.
+const ghData = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+const ghProp = (s) => ghData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
+
+/**
+ * `::error file=…,line=…,title=…::reason` for each failed test.
+ * @param {import('./run.js').RunSummary} summary
+ * @param {{ file?: (path: string) => string }} [opts] maps a test file (relative to rootDir) to a repo path
+ * @returns {string[]}
+ */
+export function githubAnnotations(summary, opts = {}) {
+  const lines = [];
+  for (const f of summary.files) {
+    for (const r of f.results) {
+      if (r.status !== 'failed') continue;
+      const file = opts.file ? opts.file(f.file) : f.file;
+      lines.push(`::error file=${ghProp(file)},line=${r.test.line},title=${ghProp(r.test.fullName)}::${ghData(failureText(r))}`);
+    }
+  }
+  return lines;
+}
+
 const dirOf = (f) => (f.includes('/') ? f.slice(0, f.lastIndexOf('/') + 1) : '');
 const baseOf = (f) => f.slice(f.lastIndexOf('/') + 1);
 const indent = (s, pad) => s.split('\n').map((l) => pad + l).join('\n');
