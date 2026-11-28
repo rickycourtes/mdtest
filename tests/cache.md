@@ -7,7 +7,9 @@ returns a verdict whose `pass` is whether the body contains `PASS`, with a
 `script` that the test body names: `ok` is a script that exits 0, `bad` one
 that throws an `AssertionError` with message `math holds`, `hang` one that
 never exits. Results carry `source` (`compiled`, `replay` or `claude`),
-`script` and `cacheNote`; the summary carries `pruned`.
+`script` and `cacheNote`; the summary carries `pruned`. The fake returns
+no `mutation`, so these runs set `mutationCheck: false` (see
+`tests/mutation.md`).
 
 ## the first run compiles and saves the script; the second replays it with no compile call
 

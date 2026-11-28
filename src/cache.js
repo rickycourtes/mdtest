@@ -10,11 +10,12 @@
 
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 /** Bump when the replay contract changes, so every script recompiles. */
-export const COMPILE_VERSION = 1;
+export const COMPILE_VERSION = 2;
 
 const HEADER = /^\/\/ mdtest-test: (.*)\n\/\/ mdtest-hash: ([0-9a-f]{64})\n/;
 const OUTPUT_LIMIT = 16_000;
@@ -85,6 +86,60 @@ export async function stage(rootDir, cacheDir, test, script) {
   await mkdir(dirname(join(rootDir, rel)), { recursive: true });
   await writeFile(join(rootDir, rel), script);
   return rel;
+}
+
+/**
+ * Copies the project to a temp folder and applies a mutation there, so a
+ * script can be run against broken code without touching the project. The
+ * copy leaves out .git and cacheDir, and links node_modules folders instead
+ * of copying them. Throws if the mutation can't be applied. The caller
+ * deletes the folder.
+ * @param {string} rootDir
+ * @param {string} cacheDir
+ * @param {import('./claude.js').Mutation} mutation
+ * @returns {Promise<string>} the temp project's absolute path
+ */
+export async function mutantCopy(rootDir, cacheDir, mutation) {
+  const root = resolve(rootDir);
+  const cacheAbs = resolve(root, cacheDir);
+  const rel = relative(root, resolve(root, mutation.file));
+  const parts = rel.split(sep);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error(`${mutation.file} is outside the project`);
+  if (parts.includes('node_modules') || parts.includes('.git') || resolve(root, rel).startsWith(cacheAbs + sep)) {
+    throw new Error(`${mutation.file} is not project code`);
+  }
+  const source = await readFile(join(root, rel), 'utf8').catch(() => undefined);
+  if (source === undefined) throw new Error(`${mutation.file} not found`);
+  const at = source.indexOf(mutation.search);
+  if (at < 0) throw new Error(`its search text is not in ${mutation.file}`);
+  const mutated = source.slice(0, at) + mutation.replace + source.slice(at + mutation.search.length);
+  if (mutated === source) throw new Error(`it does not change ${mutation.file}`);
+
+  const dir = await mkdtemp(join(tmpdir(), 'mdtest-mutant-'));
+  try {
+    /** @type {string[]} */
+    const links = [];
+    await cp(root, dir, {
+      recursive: true,
+      verbatimSymlinks: true,
+      filter: (src) => {
+        if (src === root) return true;
+        const name = basename(src);
+        if (name === '.git' || resolve(src) === cacheAbs) return false;
+        if (name === 'node_modules') links.push(relative(root, src));
+        return name !== 'node_modules';
+      },
+    });
+    for (const l of links) {
+      await mkdir(dirname(join(dir, l)), { recursive: true });
+      await symlink(join(root, l), join(dir, l), 'junction');
+    }
+    await writeFile(join(dir, rel), mutated);
+    return dir;
+  } catch (err) {
+    await rm(dir, { recursive: true, force: true });
+    throw err;
+  }
 }
 
 /**

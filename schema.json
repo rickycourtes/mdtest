@@ -81,6 +81,11 @@
       "default": true,
       "description": "Have Claude write a replay script for each test on its first run, then run that script instead of Claude until the test's text changes."
     },
+    "mutationCheck": {
+      "type": "boolean",
+      "default": true,
+      "description": "Before saving a passing test's replay script, apply a small breaking edit Claude names to a temporary copy of the project and keep the script only if it fails there."
+    },
     "cacheDir": {
       "type": "string",
       "default": ".mdtest",

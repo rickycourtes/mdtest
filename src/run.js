@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parse } from './parse.js';
 import { findTestFiles, loadConfig, readSetupFiles } from './discover.js';
 import { compileWithClaude, verifyWithClaude } from './claude.js';
-import { exitText, lookup, prune, replay, replayReason, stage, store } from './cache.js';
+import { exitText, lookup, mutantCopy, prune, replay, replayReason, stage, store } from './cache.js';
 
 /**
  * @typedef {import('./parse.js').TestCase} TestCase
@@ -208,7 +208,7 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache) {
   }
 
   const result = await askClaude(test, config, cache.compile, false, bailSignal, reporter);
-  const { script, ...verdict } = result.verdict ?? {};
+  const { script, mutation, ...verdict } = result.verdict ?? {};
   if (!result.verdict) return { ...result, source: 'claude' };
   const out = { ...result, verdict: /** @type {import('./claude.js').Verdict} */ (verdict), source: /** @type {const} */ ('claude') };
   if (!script) return { ...out, cacheNote: 'Not compiled: Claude returned no replay script.' };
@@ -222,8 +222,42 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache) {
     const said = r.pass ? 'passed' : r.output && !r.timedOut ? `failed: ${replayReason(r).split('\n')[0]}` : exitText(r);
     return { ...out, cacheNote: `Not compiled: Claude's verdict is ${verdict.pass ? 'pass' : 'fail'}, but its replay script ${said}` };
   }
+  // A passing script must also be able to fail: run it against broken code.
+  if (verdict.pass && config.mutationCheck !== false) {
+    const note = await mutationNote(rootDir, cacheDir, test, script, mutation, { timeout, signal: bailSignal });
+    if (bailSignal.aborted) return out;
+    if (note) return { ...out, cacheNote: note };
+  }
   const saved = await store(rootDir, cacheDir, test, script);
   return { ...out, durationMs: Date.now() - started, source: 'compiled', script: saved };
+}
+
+/**
+ * Runs a script in a temp copy of the project with the mutation applied.
+ * @returns {Promise<string | undefined>} why the script is not kept, or undefined if it failed as it should
+ * @param {string} rootDir
+ * @param {string} cacheDir
+ * @param {TestCase} test
+ * @param {string} script
+ * @param {import('./claude.js').Mutation | undefined} mutation
+ * @param {{ timeout: number, signal: AbortSignal }} options
+ */
+async function mutationNote(rootDir, cacheDir, test, script, mutation, options) {
+  if (!mutation) return 'Not compiled: Claude returned no mutation, so there is no check that its replay script can fail.';
+  let dir;
+  try {
+    dir = await mutantCopy(rootDir, cacheDir, mutation);
+  } catch (err) {
+    return `Not compiled: Claude's mutation does not apply: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  try {
+    const trial = await stage(dir, cacheDir, test, script);
+    const r = await replay(dir, trial, options);
+    if (r.pass) return `Not compiled: its replay script still passed with Claude's mutation of ${mutation.file} applied, so it can't fail.`;
+    return undefined;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 /**
