@@ -38,7 +38,8 @@ it once.
 
 Pass `compile` as a fake that calls the same `verify` and adds
 `script: 'process.exit(0)'` to a passing verdict (`process.exit(1)` to a
-failing one). With `votes: 3`, a `PASS` test ends with `source`
+failing one). With `votes: 3` and `mutationCheck: false` (these scripts
+can't fail, and this test is about votes), a `PASS` test ends with `source`
 `compiled` and a script under `.mdtest/`. A `FLIP` test ends `failed` with
 `source` `claude`, no `script`, `cacheNote` `Not compiled: the votes
 disagree.`, and no file for it under `.mdtest/`.
