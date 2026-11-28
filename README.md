@@ -217,6 +217,8 @@ mdtest init [--testDir dir] [--force]  Add a tests folder, config file and npm s
       --retries <n>           Retry a test that ended without a verdict
       --json                  Print results as JSON (Jest-like shape)
       --outputFile <path>     Write JSON results to a file
+      --junit <path>          Write JUnit XML results to a file
+  -w, --watch                 Re-run on changes (see below)
       --rootDir <dir>         Project directory (default: cwd)
       --testDir <dir>         Test folder (default: tests)
   -v, --verbose               Stream Claude's tool calls as it works
@@ -226,6 +228,11 @@ mdtest init [--testDir dir] [--force]  Add a tests folder, config file and npm s
 Patterns are regexes matched against test file paths, as in Jest, or paths to
 test files: `npx mdtest checkout`, `npx mdtest tests/cart.md`. The exit code
 is 1 when any test fails.
+
+`--watch` re-runs after changes, debounced. Editing a test or setup Markdown
+file re-runs the affected tests, compiling as needed. Editing any other file
+replays only the tests that are already compiled, so code edits never call
+Claude. `node_modules`, `.git` and the cache folder are ignored.
 
 `mdtest init` never overwrites a file unless you pass `--force`. It adds a
 `test` script to `package.json`, or `test:md` if `test` is already taken.
@@ -307,6 +314,12 @@ jobs:
 
 With `.mdtest/` committed, `--replay` needs no `ANTHROPIC_API_KEY`. Drop
 `--replay` and add the key to have CI compile new or edited tests too.
+
+`--junit mdtest-junit.xml` writes JUnit XML for CI dashboards: a `testsuite`
+per test file, a `testcase` per test, the reason and evidence in each
+`failure`, `skipped` for skipped and todo tests, times in seconds. When
+`GITHUB_ACTIONS=true`, each failure also prints as a
+`::error file=…,line=…,title=…::reason` annotation, shown on the PR diff.
 
 ## Cost and speed
 

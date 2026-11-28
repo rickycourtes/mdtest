@@ -1,8 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { collect, run } from './run.js';
-import { defaultReporter, formatList, toJSON } from './reporter.js';
+import { defaultReporter, formatList, githubAnnotations, toJSON, toJUnit } from './reporter.js';
 
 const HELP = `mdtest — tests written in Markdown, checked by Claude
 
@@ -32,12 +32,16 @@ Options
       --retries <n>           Retry a test that ended without a verdict
       --json                  Print results as JSON
       --outputFile <path>     Write JSON results to a file
+      --junit <path>          Write JUnit XML results to a file
+  -w, --watch                 Re-run on changes: edited tests re-run (compiling as
+                              needed); other files replay compiled scripts only
       --rootDir <dir>         Project directory (default: cwd)
       --testDir <dir>         Test folder (default: tests)
       --version               Print the version
   -v, --verbose               Stream Claude's tool calls as it works
   -h, --help                  Show this help
 
+On GitHub Actions (GITHUB_ACTIONS=true) failures also print as ::error annotations.
 Exit code is 1 when any test fails.`;
 
 /** @param {string[]} argv */
@@ -60,6 +64,8 @@ export async function main(argv) {
       retries: { type: 'string' },
       json: { type: 'boolean' },
       outputFile: { type: 'string' },
+      junit: { type: 'string' },
+      watch: { type: 'boolean', short: 'w' },
       rootDir: { type: 'string' },
       config: { type: 'string', short: 'c' },
       testDir: { type: 'string' },
@@ -114,12 +120,39 @@ export async function main(argv) {
     return 0;
   }
 
-  const summary = await run({
-    ...options,
-    reporter: values.json ? {} : defaultReporter({ verbose: values.verbose }),
-  });
-  const json = toJSON(summary);
-  if (values.json) console.log(JSON.stringify(json, null, 2));
-  if (values.outputFile) await writeFile(values.outputFile, JSON.stringify(json, null, 2));
+  /** Runs once and writes every output; returns the summary. */
+  const once = async (extra = {}) => {
+    const summary = await run({
+      ...options,
+      ...extra,
+      reporter: values.json ? {} : defaultReporter({ verbose: values.verbose }),
+    });
+    const json = toJSON(summary);
+    if (values.json) console.log(JSON.stringify(json, null, 2));
+    if (values.outputFile) await writeFile(values.outputFile, JSON.stringify(json, null, 2));
+    if (values.junit) await writeFile(values.junit, toJUnit(summary));
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      // stderr under --json, so stdout stays parseable.
+      const print = values.json ? (l) => console.error(l) : (l) => console.log(l);
+      const repoPath = (f) => relative(process.cwd(), resolve(rootDir, f)).split('\\').join('/');
+      for (const line of githubAnnotations(summary, { file: repoPath })) print(line);
+    }
+    return summary;
+  };
+
+  if (values.watch) {
+    const { watch } = await import('./watch.js');
+    await once();
+    await watch({
+      rootDir,
+      configPath: values.config,
+      config: options.config,
+      runOnce: ({ patterns, replay }) =>
+        once({ patterns: patterns ?? options.patterns, replay: replay || options.replay, skipUncompiled: replay }),
+    });
+    return 0;
+  }
+
+  const summary = await once();
   return summary.success ? 0 : 1;
 }
