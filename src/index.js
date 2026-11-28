@@ -7,3 +7,4 @@ export { defaultReporter, formatList, toJSON, toJUnit, githubAnnotations } from 
 export { init } from './init.js';
 export { eject } from './eject.js';
 export { collectCoverage, fileCoverage, toSummary, toLcov, formatTable, writeReports } from './coverage.js';
+export { lint, formatLint } from './lint.js';

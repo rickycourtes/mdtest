@@ -228,6 +228,7 @@ Unknown keys are an error, so a typo doesn't silently do nothing.
 | `maxBudgetUsd`           | none                                             | Per-test spending cap                                           |
 | `tools`                  | `["Read", "Grep", "Glob", "Bash"]`               | Claude Code tools while checking (fix mode adds `Edit`, `Write`) |
 | `retries`                | `0`                                              | Retries for a test that ended without a verdict                 |
+| `votes`                  | `1`                                              | Verdicts per Claude check; they must all agree or the test fails and isn't compiled |
 | `compile`                | `true`                                           | Compile each test into a replay script and replay it after      |
 | `mutationCheck`          | `true`                                           | Keep a passing test's script only if it fails on a breaking edit |
 | `cacheDir`               | `".mdtest"`                                      | Folder for the replay scripts, relative to `rootDir`. Commit it |
@@ -237,7 +238,7 @@ Unknown keys are an error, so a typo doesn't silently do nothing.
 | `coverageReporters`      | `["text", "json-summary"]`                       | `text` (table), `json-summary` (`coverage-summary.json`), `lcov` (`lcov.info`) |
 
 A test file can override `model`, `effort`, `timeout`, `maxTurns`,
-`maxBudgetUsd`, `tools`, `retries` and `compile` in frontmatter:
+`maxBudgetUsd`, `tools`, `retries`, `votes` and `compile` in frontmatter:
 
 ```md
 ---
@@ -256,6 +257,8 @@ mdtest [pattern...] [options]          Run the tests
 mdtest init [--testDir dir] [--force]  Add a tests folder, config file and npm script
 mdtest eject [pattern...] --to <node|jest|vitest> [--outDir dir] [--force]
                                        Turn compiled tests into plain test files (free)
+mdtest lint [pattern...] [--max-warnings n]
+                                       Warn on vague tests (free, no Claude)
 
   -c, --config <path>         Config file (default: mdtest.config.{js,mjs,json})
   -t, --testNamePattern <re>  Run only tests whose full name matches
@@ -275,6 +278,7 @@ mdtest eject [pattern...] --to <node|jest|vitest> [--outDir dir] [--force]
       --timeout <ms>          Per-test timeout (default 300000)
       --maxBudgetUsd <usd>    Per-test spending cap
       --retries <n>           Retry a test that ended without a verdict
+      --votes <n>             Check each test n times; all verdicts must agree
       --json                  Print results as JSON (Jest-like shape)
       --outputFile <path>     Write JSON results to a file
       --junit <path>          Write JUnit XML results to a file
@@ -293,6 +297,12 @@ is 1 when any test fails.
 file re-runs the affected tests, compiling as needed. Editing any other file
 replays only the tests that are already compiled, so code edits never call
 Claude. `node_modules`, `.git` and the cache folder are ignored.
+
+`mdtest lint` prints `file:line  test name  — why` for each test that is
+empty without `todo:`, has no concrete value (code span, quote, number, file
+path or flag), or leans on a vague phrase like "works correctly" or "as
+expected". It exits 1 when there are more warnings than `--max-warnings`
+(default 0).
 
 `mdtest init` never overwrites a file unless you pass `--force`. It adds a
 `test` script to `package.json`, or `test:md` if `test` is already taken.
