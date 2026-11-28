@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parse } from './parse.js';
 import { findTestFiles, loadConfig, readSetupFiles } from './discover.js';
 import { compileWithClaude, verifyWithClaude } from './claude.js';
-import { exitText, lookup, prune, replay, replayReason, stage, store } from './cache.js';
+import { exitText, lookup, prune, replay, replayReason, resolveRunner, stage, store } from './cache.js';
 
 /**
  * @typedef {import('./parse.js').TestCase} TestCase
@@ -58,6 +58,16 @@ export async function collect(options = {}) {
   // Setup files are context for every test, ahead of the test file's own.
   const shared = setup.map((s) => s.text);
   if (shared.length) for (const f of files) for (const t of f.tests) t.context = [...shared, ...t.context];
+  // A bad replayRunner fails here, before any test runs (and in --list).
+  resolveRunner(config.replayRunner);
+  for (const f of files) {
+    if (f.options.replayRunner === undefined) continue;
+    try {
+      resolveRunner(f.options.replayRunner);
+    } catch (err) {
+      throw new Error(`${f.file}: ${err instanceof Error ? err.message : err}`);
+    }
+  }
   if (options.testNamePattern) {
     const re = new RegExp(options.testNamePattern, 'i');
     for (const f of files) for (const t of f.tests) if (!re.test(t.fullName) && t.mode !== 'todo') t.mode = 'skip';
@@ -94,6 +104,9 @@ export async function run(options = {}) {
   /** @type {Map<string, number>} */
   const remaining = new Map(files.map((f) => [f.file, f.tests.length]));
   const order = new Map(files.flatMap((f) => f.tests.map((t, i) => [t.id, i])));
+  const runners = new Map(files.map((f) => [f.file, resolveRunner(f.options.replayRunner ?? config.replayRunner)]));
+  /** @param {string} file */
+  const runnerOf = (file) => /** @type {import('./cache.js').Runner} */ (runners.get(file));
 
   /** @param {TestResult} result */
   const finish = (result) => {
@@ -141,7 +154,7 @@ export async function run(options = {}) {
   const whole = !options.patterns?.length && !options.testNamePattern && !bail.signal.aborted &&
     !files.some((f) => f.tests.some((t) => t.mode === 'only'));
   const pruned = cache.on && whole
-    ? await prune(config.rootDir, String(config.cacheDir), files.flatMap((f) => f.tests))
+    ? await prune(config.rootDir, String(config.cacheDir), files.flatMap((f) => f.tests), (t) => runnerOf(t.file))
     : [];
   /** @type {RunSummary} */
   const summary = {
@@ -178,9 +191,10 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache) {
   const { rootDir } = config;
   const cacheDir = String(config.cacheDir);
   const timeout = Number(config.timeout);
-  const found = cache.recompile ? undefined : await lookup(rootDir, cacheDir, test);
+  const runner = resolveRunner(config.replayRunner);
+  const found = cache.recompile ? undefined : await lookup(rootDir, cacheDir, test, runner);
   if (found) {
-    const r = await replay(rootDir, found, { timeout, signal: bailSignal });
+    const r = await replay(rootDir, found, { timeout, signal: bailSignal, runner });
     return {
       test,
       status: r.pass ? 'passed' : 'failed',
@@ -192,7 +206,7 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache) {
       verdict: {
         pass: r.pass,
         reason: r.pass ? 'Replay script passed.' : replayReason(r),
-        evidence: [`node ${found}`],
+        evidence: [`${runner.display} ${found}`],
       },
     };
   }
@@ -207,22 +221,22 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache) {
     };
   }
 
-  const result = await askClaude(test, config, cache.compile, false, bailSignal, reporter);
+  const result = await askClaude(test, config, cache.compile, false, bailSignal, reporter, runner);
   const { script, ...verdict } = result.verdict ?? {};
   if (!result.verdict) return { ...result, source: 'claude' };
   const out = { ...result, verdict: /** @type {import('./claude.js').Verdict} */ (verdict), source: /** @type {const} */ ('claude') };
   if (!script) return { ...out, cacheNote: 'Not compiled: Claude returned no replay script.' };
 
   // Keep the script only if it agrees with Claude when mdtest runs it itself.
-  const trial = await stage(rootDir, cacheDir, test, script);
-  const r = await replay(rootDir, trial, { timeout, signal: bailSignal });
+  const trial = await stage(rootDir, cacheDir, test, script, runner);
+  const r = await replay(rootDir, trial, { timeout, signal: bailSignal, runner });
   await rm(join(rootDir, trial), { force: true });
   if (bailSignal.aborted) return out;
   if (r.pass !== verdict.pass) {
     const said = r.pass ? 'passed' : r.output && !r.timedOut ? `failed: ${replayReason(r).split('\n')[0]}` : exitText(r);
     return { ...out, cacheNote: `Not compiled: Claude's verdict is ${verdict.pass ? 'pass' : 'fail'}, but its replay script ${said}` };
   }
-  const saved = await store(rootDir, cacheDir, test, script);
+  const saved = await store(rootDir, cacheDir, test, script, runner);
   return { ...out, durationMs: Date.now() - started, source: 'compiled', script: saved };
 }
 
@@ -234,9 +248,10 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache) {
  * @param {boolean} fix
  * @param {AbortSignal} bailSignal
  * @param {Reporter} reporter
+ * @param {import('./cache.js').Runner} [runner] the replay runner, when compiling
  * @returns {Promise<TestResult>}
  */
-async function askClaude(test, config, verify, fix, bailSignal, reporter) {
+async function askClaude(test, config, verify, fix, bailSignal, reporter, runner) {
   const started = Date.now();
   let costUsd = 0;
   let attempts = 0;
@@ -255,6 +270,7 @@ async function askClaude(test, config, verify, fix, bailSignal, reporter) {
       maxBudgetUsd: config.maxBudgetUsd,
       fix,
       signal,
+      ...(runner ? { runner } : {}),
       onEvent: reporter.onTestEvent ? (e) => reporter.onTestEvent?.(test, e) : undefined,
     }).catch((err) => ({ error: String(err?.message ?? err), costUsd: 0, turns: 0, durationMs: 0 }));
     if (timeout.aborted) last = { ...last, verdict: undefined, error: `Timed out after ${config.timeout} ms` };
@@ -276,6 +292,6 @@ async function askClaude(test, config, verify, fix, bailSignal, reporter) {
 
 /** Per-file frontmatter keys that may override the config. */
 function pick(opts) {
-  const keys = ['model', 'effort', 'timeout', 'maxTurns', 'maxBudgetUsd', 'tools', 'retries', 'compile'];
+  const keys = ['model', 'effort', 'timeout', 'maxTurns', 'maxBudgetUsd', 'tools', 'retries', 'compile', 'replayRunner'];
   return Object.fromEntries(keys.filter((k) => opts[k] !== undefined).map((k) => [k, opts[k]]));
 }

@@ -181,6 +181,7 @@ Unknown keys are an error, so a typo doesn't silently do nothing.
 | `retries`                | `0`                                              | Retries for a test that ended without a verdict                 |
 | `compile`                | `true`                                           | Compile each test into a replay script and replay it after      |
 | `cacheDir`               | `".mdtest"`                                      | Folder for the replay scripts, relative to `rootDir`. Commit it |
+| `replayRunner`           | `"node"`                                         | Language of replay scripts: `"node"`, `"python"`, `"shell"` or `{ "ext", "command" }` |
 
 A test file can override `model`, `effort`, `timeout`, `maxTurns`,
 `maxBudgetUsd`, `tools`, `retries` and `compile` in frontmatter:
@@ -253,7 +254,7 @@ error). A failing verdict is never re-rolled.
 ## Compiled tests
 
 The first time mdtest meets a test, Claude checks it as above and also writes
-its replay script: a standalone Node ES module that checks the same
+its replay script: a standalone program (a Node ES module by default) that checks the same
 expectations through the project's real interfaces (its modules, commands or
 servers) and exits 0 only when they all hold. Claude runs the script before
 returning it. mdtest then runs it a second time itself, and keeps it only
@@ -266,7 +267,7 @@ dropped, the test reports Claude's verdict, and a `!` line under it says why.
 
 Each script is keyed by a hash of its test's name, body and context
 (including setup files). Until that text changes, every run replays the
-script with `node`, from the project root, under the test's `timeout`. Its
+script with its runner (`node` by default), from the project root, under the test's `timeout`. Its
 whole process group is killed when it ends, so a server it starts can't
 outlive it. A failing replay shows the assertion message from the script.
 
@@ -284,6 +285,25 @@ outlive it. A failing replay shows the assertion message from the script.
   judgement). `--replay` skips those tests.
 - Fix mode never uses or writes scripts. After a fix, a normal run replays
   the existing script against the fixed code.
+
+### Replay runners
+
+`replayRunner` sets the language Claude writes replay scripts in, so a
+Python or Go project doesn't need Node-flavoured tests:
+
+| Value                                  | Script | Run as                | Claude may use                                      |
+| -------------------------------------- | ------ | --------------------- | --------------------------------------------------- |
+| `"node"` (default)                     | `.mjs` | `node <script>`       | `node:` built-ins and the project's packages        |
+| `"python"`                             | `.py`  | `python3 <script>`    | the standard library (`assert`, `unittest`) and installed packages |
+| `"shell"`                              | `.sh`  | `sh -eu <script>`     | POSIX `sh` and the commands on the system           |
+| `{ "ext": ".rb", "command": ["ruby"] }` | `.rb`  | `ruby <script>`       | that language's standard library and the project's packages |
+
+A custom runner may also set `comment` (default `"#"`), the line-comment
+marker for the script's header. A file's frontmatter can pick one of the
+names (`replayRunner: python`). The runner is part of each script's hash,
+so switching it compiles the affected tests again, and the next full run
+deletes their old scripts. Node scripts compiled before this option existed
+stay valid.
 
 Commit `.mdtest/`. Then a clone or CI replays every compiled test with no
 credential, and code review shows exactly what each test checks.

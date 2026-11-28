@@ -26,6 +26,8 @@ export const DEFAULTS = {
   compile: true,
   /** Folder, relative to rootDir, that holds the replay scripts. Commit it. */
   cacheDir: '.mdtest',
+  /** What replay scripts are written in: "node", "python", "shell" or { ext, command, comment? }. */
+  replayRunner: /** @type {string | { ext: string, command: string[], comment?: string }} */ ('node'),
 };
 
 /**
