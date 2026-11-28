@@ -23,6 +23,8 @@ Options
                               a test with no script for its text fails
       --recompile             Ignore compiled scripts and compile again
       --list                  List the tests without running them (free)
+      --sandbox               Run Claude's commands in the SDK sandbox: no network,
+                              no Anthropic credentials (see README "Security")
   -b, --bail                  Stop after the first failing test
   -j, --concurrency <n>       Tests checked at once (default 4; fix mode: 1)
   -m, --model <id>            Claude model, e.g. claude-opus-5-5
@@ -51,6 +53,7 @@ export async function main(argv) {
       replay: { type: 'boolean' },
       recompile: { type: 'boolean' },
       list: { type: 'boolean' },
+      sandbox: { type: 'boolean' },
       bail: { type: 'boolean', short: 'b' },
       concurrency: { type: 'string', short: 'j' },
       model: { type: 'string', short: 'm' },
@@ -105,6 +108,7 @@ export async function main(argv) {
       timeout: num(values.timeout),
       maxBudgetUsd: num(values.maxBudgetUsd),
       retries: num(values.retries),
+      sandbox: values.sandbox || undefined,
     },
   };
 

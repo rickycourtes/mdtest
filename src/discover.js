@@ -26,6 +26,12 @@ export const DEFAULTS = {
   compile: true,
   /** Folder, relative to rootDir, that holds the replay scripts. Commit it. */
   cacheDir: '.mdtest',
+  /**
+   * Run Claude's Bash commands in the Claude Agent SDK sandbox (no network,
+   * no Anthropic credentials in their env). true, or SDK sandbox settings to
+   * merge over mdtest's. See README "Security".
+   */
+  sandbox: /** @type {boolean | Record<string, any>} */ (false),
 };
 
 /**

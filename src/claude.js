@@ -72,10 +72,49 @@ const COMPILE_RULES = `You also write the test's replay script: a standalone Nod
  * @typedef {{
  *   cwd: string, model?: string, effort?: string, tools: string[], maxTurns: number,
  *   maxBudgetUsd?: number, fix?: boolean, signal?: AbortSignal,
+ *   sandbox?: boolean | Record<string, any>,
  *   onEvent?: (e: { kind: 'tool' | 'text', text: string }) => void,
  * }} VerifyOptions
  * @typedef {(test: import('./parse.js').TestCase, options: VerifyOptions) => Promise<VerifyResult>} Verifier
  */
+
+/** Credentials sandboxed commands never see (the CLI process keeps them to call the API). */
+const SANDBOX_DENIED_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'];
+
+/**
+ * The Claude Agent SDK sandbox settings for the `sandbox` config option, or
+ * undefined when it is off. `true` gives mdtest's defaults: every Bash command
+ * sandboxed with no way out, no network beyond localhost, and the Anthropic
+ * credentials unset inside it. An object is merged over those defaults
+ * (network and filesystem key by key; credentials.envVars are added).
+ * @param {boolean | Record<string, any> | undefined} value
+ */
+export function sandboxSettings(value) {
+  if (!value) return undefined;
+  const user = typeof value === 'object' ? value : {};
+  return {
+    enabled: true,
+    // Error out instead of quietly running commands unsandboxed.
+    failIfUnavailable: true,
+    autoAllowBashIfSandboxed: true,
+    // Ignore Bash's dangerouslyDisableSandbox: every command runs sandboxed.
+    allowUnsandboxedCommands: false,
+    ...user,
+    network: {
+      allowedDomains: [],
+      strictAllowlist: true,
+      allowLocalBinding: true,
+      ...user.network,
+    },
+    credentials: {
+      ...user.credentials,
+      envVars: [
+        ...SANDBOX_DENIED_ENV.map((name) => ({ name, mode: 'deny' })),
+        ...(user.credentials?.envVars ?? []),
+      ],
+    },
+  };
+}
 
 /**
  * Builds the user prompt for one test.
@@ -118,7 +157,12 @@ export function compileWithClaude(test, options) {
 async function ask(prompt, systemPrompt, schema, options) {
   const { query } = await import('@anthropic-ai/claude-agent-sdk');
   const started = Date.now();
-  const tools = options.fix ? [...new Set([...options.tools, 'Edit', 'Write'])] : options.tools;
+  const sandbox = sandboxSettings(options.sandbox);
+  // The sandbox confines Bash only; in-process web tools would still reach the network.
+  const webTools = sandbox ? ['WebFetch', 'WebSearch'] : [];
+  const tools = (options.fix ? [...new Set([...options.tools, 'Edit', 'Write'])] : options.tools).filter(
+    (t) => !webTools.includes(t),
+  );
   const abortController = new AbortController();
   const onAbort = () => abortController.abort();
   options.signal?.addEventListener('abort', onAbort, { once: true });
@@ -135,7 +179,8 @@ async function ask(prompt, systemPrompt, schema, options) {
         systemPrompt,
         tools,
         allowedTools: tools,
-        disallowedTools: options.fix ? [] : ['Edit', 'Write', 'NotebookEdit'],
+        disallowedTools: [...(options.fix ? [] : ['Edit', 'Write', 'NotebookEdit']), ...webTools],
+        ...(sandbox ? { sandbox } : {}),
         permissionMode: 'dontAsk',
         settingSources: ['project'],
         persistSession: false,
