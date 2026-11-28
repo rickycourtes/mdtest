@@ -1,0 +1,158 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "mdtest config",
+  "description": "Configuration for mdtest, Markdown tests checked by Claude. Save as mdtest.config.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "rootDir": {
+      "type": "string",
+      "description": "Project directory, relative to this file. Default: the folder holding this file."
+    },
+    "testDir": {
+      "type": "string",
+      "default": "tests",
+      "description": "Folder that holds the Markdown tests. Every .md file in it is a test file, except README.md and setup files."
+    },
+    "testMatch": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": ["<testDir>/**/*.md", "**/*.test.md", "**/*.spec.md"],
+      "description": "Globs, relative to rootDir, that find test files. <testDir> is replaced with testDir."
+    },
+    "testPathIgnorePatterns": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": ["/node_modules/", "/\\.git/", "/README\\.md$"],
+      "description": "Regexes tested against \"/\" + each relative path. Matching files and folders are skipped."
+    },
+    "setupFiles": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": ["<testDir>/setup.md"],
+      "description": "Markdown files whose text is context for every test (where code lives, how to run it). Never run as tests."
+    },
+    "model": {
+      "type": "string",
+      "description": "Claude model ID, e.g. claude-opus-5-5. Default: Claude Code's default model."
+    },
+    "effort": {
+      "enum": ["low", "medium", "high", "xhigh", "max"],
+      "description": "How hard Claude thinks per test. Lower is faster and cheaper."
+    },
+    "concurrency": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 4,
+      "description": "Tests checked at once. Fix mode always runs one at a time."
+    },
+    "timeout": {
+      "type": "integer",
+      "minimum": 1000,
+      "default": 300000,
+      "description": "Per-test timeout in milliseconds."
+    },
+    "maxTurns": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 40,
+      "description": "Most agent turns Claude may take on one test."
+    },
+    "maxBudgetUsd": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Per-test spending cap in US dollars."
+    },
+    "tools": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": ["Read", "Grep", "Glob", "Bash"],
+      "description": "Claude Code tools available while checking a test. Fix mode adds Edit and Write."
+    },
+    "retries": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "Retries for a test that ended without a verdict (timeout, API error). Failing verdicts are never retried."
+    },
+    "votes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1,
+      "description": "Times Claude checks each test that isn't replayed, at once (up to concurrency). The test passes or fails only if every verdict agrees; otherwise it fails, listing each verdict, and isn't compiled. Fix mode always takes one."
+    },
+    "compile": {
+      "type": "boolean",
+      "default": true,
+      "description": "Have Claude write a replay script for each test on its first run, then run that script instead of Claude until the test's text changes."
+    },
+    "mutationCheck": {
+      "type": "boolean",
+      "default": true,
+      "description": "Before saving a passing test's replay script, apply a small breaking edit Claude names to a temporary copy of the project and keep the script only if it fails there."
+    },
+    "cacheDir": {
+      "type": "string",
+      "default": ".mdtest",
+      "description": "Folder, relative to rootDir, that holds the replay scripts. Commit it so CI can replay with no credential."
+    },
+    "sandbox": {
+      "default": false,
+      "description": "Run Claude's Bash commands (compile, verify and fix runs) in the Claude Agent SDK sandbox: no unsandboxed commands, no network beyond localhost, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN and CLAUDE_CODE_OAUTH_TOKEN unset inside it, WebFetch and WebSearch removed. Fails instead of running unsandboxed when the sandbox can't start (macOS, Linux/WSL with bubblewrap). true for these defaults, or an object of Claude Agent SDK sandbox settings merged over them (e.g. {\"network\": {\"allowedDomains\": [\"registry.npmjs.org\"]}}). Not settable from test frontmatter.",
+      "oneOf": [
+        { "type": "boolean" },
+        {
+          "type": "object",
+          "properties": {
+            "network": { "type": "object" },
+            "filesystem": { "type": "object" },
+            "credentials": { "type": "object" }
+          }
+        }
+      ]
+    },
+    "coverage": {
+      "type": "boolean",
+      "default": false,
+      "description": "Collect V8 coverage of the JS/TS that replay scripts run (not Claude-checked runs) and report it after the run."
+    },
+    "coverageDirectory": {
+      "type": "string",
+      "default": "coverage",
+      "description": "Folder, relative to rootDir, that coverage reports are written to."
+    },
+    "coverageReporters": {
+      "type": "array",
+      "items": { "enum": ["text", "json-summary", "lcov"] },
+      "default": ["text", "json-summary"],
+      "description": "text prints a table; json-summary writes coverage-summary.json (Istanbul shape); lcov writes lcov.info."
+    },
+    "replayRunner": {
+      "default": "node",
+      "description": "What replay scripts are written in and run with, from the project root: \"node\" (a Node ES module, run with node), \"python\" (run with python3), \"shell\" (run with sh -eu), or a custom runner. Switching runners recompiles. A file's frontmatter can set it to one of the names.",
+      "oneOf": [
+        { "enum": ["node", "python", "shell"] },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ext", "command"],
+          "properties": {
+            "ext": { "type": "string", "pattern": "^\\.[\\w-]+$", "description": "Script file extension, e.g. \".rb\"." },
+            "command": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "minItems": 1,
+              "description": "Command that runs a script; its path is appended. E.g. [\"ruby\"]."
+            },
+            "comment": {
+              "type": "string",
+              "default": "#",
+              "description": "Line-comment marker for the script's mdtest header."
+            }
+          }
+        }
+      ]
+    }
+  }
+}

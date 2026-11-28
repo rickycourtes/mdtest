@@ -1,0 +1,7 @@
+{
+  "$schema": "../schema.json",
+  "testDir": "tests",
+  "setupFiles": ["tests/setup.md"],
+  "concurrency": 3,
+  "effort": "low"
+}
