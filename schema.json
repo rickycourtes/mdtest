@@ -85,6 +85,22 @@
       "type": "string",
       "default": ".mdtest",
       "description": "Folder, relative to rootDir, that holds the replay scripts. Commit it so CI can replay with no credential."
+    },
+    "coverage": {
+      "type": "boolean",
+      "default": false,
+      "description": "Collect V8 coverage of the JS/TS that replay scripts run (not Claude-checked runs) and report it after the run."
+    },
+    "coverageDirectory": {
+      "type": "string",
+      "default": "coverage",
+      "description": "Folder, relative to rootDir, that coverage reports are written to."
+    },
+    "coverageReporters": {
+      "type": "array",
+      "items": { "enum": ["text", "json-summary", "lcov"] },
+      "default": ["text", "json-summary"],
+      "description": "text prints a table; json-summary writes coverage-summary.json (Istanbul shape); lcov writes lcov.info."
     }
   }
 }

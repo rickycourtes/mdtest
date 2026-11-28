@@ -5,3 +5,4 @@ export { verifyWithClaude, compileWithClaude, buildPrompt } from './claude.js';
 export { specHash, scriptPath, lookup, store, prune, replay, COMPILE_VERSION } from './cache.js';
 export { defaultReporter, formatList, toJSON } from './reporter.js';
 export { init } from './init.js';
+export { collectCoverage, fileCoverage, toSummary, toLcov, formatTable, writeReports } from './coverage.js';

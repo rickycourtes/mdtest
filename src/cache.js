@@ -118,10 +118,10 @@ export async function prune(rootDir, cacheDir, tests) {
  * when it ends, times out or is aborted, so servers it forgot to stop die too.
  * @param {string} rootDir
  * @param {string} rel script path relative to rootDir
- * @param {{ timeout: number, signal?: AbortSignal }} options
+ * @param {{ timeout: number, signal?: AbortSignal, env?: Record<string, string> }} options
  * @returns {Promise<Replay>}
  */
-export function replay(rootDir, rel, { timeout, signal }) {
+export function replay(rootDir, rel, { timeout, signal, env }) {
   const started = Date.now();
   return new Promise((resolve) => {
     const group = process.platform !== 'win32';
@@ -129,7 +129,7 @@ export function replay(rootDir, rel, { timeout, signal }) {
       cwd: rootDir,
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: group,
-      env: { ...process.env, MDTEST_REPLAY: '1' },
+      env: { ...process.env, ...env, MDTEST_REPLAY: '1' },
     });
     let output = '';
     const keep = (chunk) => {

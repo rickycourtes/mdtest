@@ -26,6 +26,12 @@ export const DEFAULTS = {
   compile: true,
   /** Folder, relative to rootDir, that holds the replay scripts. Commit it. */
   cacheDir: '.mdtest',
+  /** Collect V8 coverage of the code that replay scripts run. */
+  coverage: false,
+  /** Folder, relative to rootDir, for coverage reports. */
+  coverageDirectory: 'coverage',
+  /** Any of "text" (printed), "json-summary" (coverage-summary.json), "lcov" (lcov.info). */
+  coverageReporters: ['text', 'json-summary'],
 };
 
 /**

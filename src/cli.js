@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
+import { formatTable, writeReports } from './coverage.js';
 import { collect, run } from './run.js';
 import { defaultReporter, formatList, toJSON } from './reporter.js';
 
@@ -22,6 +23,9 @@ Options
       --replay                Run only compiled scripts, never Claude (CI, hooks);
                               a test with no script for its text fails
       --recompile             Ignore compiled scripts and compile again
+      --coverage              Collect coverage of the JS/TS that replay scripts run
+                              (not Claude-checked runs); table + coverage/
+      --coverageDirectory <dir>  Where reports go (default: coverage)
       --list                  List the tests without running them (free)
   -b, --bail                  Stop after the first failing test
   -j, --concurrency <n>       Tests checked at once (default 4; fix mode: 1)
@@ -50,6 +54,8 @@ export async function main(argv) {
       fix: { type: 'boolean' },
       replay: { type: 'boolean' },
       recompile: { type: 'boolean' },
+      coverage: { type: 'boolean' },
+      coverageDirectory: { type: 'string' },
       list: { type: 'boolean' },
       bail: { type: 'boolean', short: 'b' },
       concurrency: { type: 'string', short: 'j' },
@@ -99,6 +105,8 @@ export async function main(argv) {
     bail: values.bail,
     config: {
       testDir: values.testDir,
+      coverage: values.coverage,
+      coverageDirectory: values.coverageDirectory,
       model: values.model,
       effort: values.effort,
       concurrency: num(values.concurrency),
@@ -119,7 +127,24 @@ export async function main(argv) {
     reporter: values.json ? {} : defaultReporter({ verbose: values.verbose }),
   });
   const json = toJSON(summary);
+  if (summary.coverage) await reportCoverage(summary.coverage, rootDir, Boolean(values.json));
   if (values.json) console.log(JSON.stringify(json, null, 2));
   if (values.outputFile) await writeFile(values.outputFile, JSON.stringify(json, null, 2));
   return summary.success ? 0 : 1;
+}
+
+/**
+ * @param {import('./coverage.js').CoverageReport} report
+ * @param {string} rootDir
+ * @param {boolean} quiet keep stdout clean for --json
+ */
+async function reportCoverage(report, rootDir, quiet) {
+  const out = quiet ? console.error : console.log;
+  if (!report.files.length) {
+    out('\nCoverage: no data. Only code that replay scripts ran is measured (not Claude-checked runs); run `mdtest --replay --coverage` after the tests are compiled.');
+    return;
+  }
+  if (report.reporters.includes('text')) out(`\n${formatTable(report.files)}`);
+  const written = await writeReports(report, rootDir);
+  if (written.length) out(`Coverage written to ${written.join(', ')}`);
 }
