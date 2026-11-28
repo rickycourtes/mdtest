@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { collect, run } from './run.js';
 import { defaultReporter, formatList, toJSON } from './reporter.js';
 
@@ -10,6 +10,8 @@ Usage
   mdtest [pattern...] [options]   Run the tests
   mdtest init [--testDir dir] [--force]
                                   Add a tests folder, config file and npm script
+  mdtest lint [pattern...] [--max-warnings n]
+                                  Warn on vague tests (free, no Claude)
 
   Patterns filter test file paths (regex), or name test files directly.
   Test files: every .md in tests/ (except README.md and setup.md),
@@ -30,6 +32,7 @@ Options
       --timeout <ms>          Per-test timeout (default 300000)
       --maxBudgetUsd <usd>    Per-test spending cap
       --retries <n>           Retry a test that ended without a verdict
+      --votes <n>             Check each test n times; all verdicts must agree
       --json                  Print results as JSON
       --outputFile <path>     Write JSON results to a file
       --rootDir <dir>         Project directory (default: cwd)
@@ -38,7 +41,8 @@ Options
   -v, --verbose               Stream Claude's tool calls as it works
   -h, --help                  Show this help
 
-Exit code is 1 when any test fails.`;
+Exit code is 1 when any test fails, or for lint, when there are more
+warnings than --max-warnings (default 0).`;
 
 /** @param {string[]} argv */
 export async function main(argv) {
@@ -58,6 +62,8 @@ export async function main(argv) {
       timeout: { type: 'string' },
       maxBudgetUsd: { type: 'string' },
       retries: { type: 'string' },
+      votes: { type: 'string' },
+      'max-warnings': { type: 'string' },
       json: { type: 'boolean' },
       outputFile: { type: 'string' },
       rootDir: { type: 'string' },
@@ -105,8 +111,21 @@ export async function main(argv) {
       timeout: num(values.timeout),
       maxBudgetUsd: num(values.maxBudgetUsd),
       retries: num(values.retries),
+      votes: num(values.votes),
     },
   };
+
+  if (positionals[0] === 'lint') {
+    const { lint, formatLint } = await import('./lint.js');
+    const { config, files } = await collect({ ...options, patterns: positionals.slice(1) });
+    const sources = new Map(await Promise.all(
+      files.map(async (f) => /** @type {[string, string]} */ ([f.file, await readFile(join(config.rootDir, f.file), 'utf8')])),
+    ));
+    const warnings = lint(files, (file) => sources.get(file));
+    console.log(values.json ? JSON.stringify(warnings, null, 2) : formatLint(warnings));
+    const max = num(values['max-warnings']) ?? 0;
+    return warnings.length > max ? 1 : 0;
+  }
 
   if (values.list) {
     const { files } = await collect(options);

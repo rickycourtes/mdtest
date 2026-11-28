@@ -22,6 +22,8 @@ export const DEFAULTS = {
   maxBudgetUsd: undefined,
   tools: ['Read', 'Grep', 'Glob', 'Bash'],
   retries: 0,
+  /** Verdicts asked for per Claude check; all must agree. */
+  votes: 1,
   /** Compile each test into a replay script on its first run, and replay it after. */
   compile: true,
   /** Folder, relative to rootDir, that holds the replay scripts. Commit it. */

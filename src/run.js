@@ -78,6 +78,8 @@ export async function run(options = {}) {
   // Fixes edit the project, so they run one at a time.
   const concurrency = fix ? 1 : Math.max(1, Number(config.concurrency) || 1);
   const bail = new AbortController();
+  // Every verdict, votes included, shares one pool of `concurrency` slots.
+  const slots = pool(concurrency);
   const compile = options.compile ?? (options.verify ? undefined : compileWithClaude);
   /** @type {CacheMode} */
   const cache = {
@@ -128,7 +130,7 @@ export async function run(options = {}) {
         continue;
       }
       reporter.onTestStart?.(test);
-      const result = await runOne(test, { ...config, ...pick(opts) }, verify, fix, bail.signal, reporter, cache);
+      const result = await runOne(test, { ...config, ...pick(opts) }, verify, fix, bail.signal, reporter, cache, slots);
       finish(result);
       if (options.bail && result.status === 'failed') bail.abort();
     }
@@ -165,14 +167,18 @@ export async function run(options = {}) {
  * @param {AbortSignal} bailSignal
  * @param {Reporter} reporter
  * @param {CacheMode} cache
+ * @param {Pool} slots
  * @returns {Promise<TestResult>}
  */
-async function runOne(test, config, verify, fix, bailSignal, reporter, cache) {
+async function runOne(test, config, verify, fix, bailSignal, reporter, cache, slots) {
   // A test that opts out of compiling needs Claude, which --replay never calls.
   if (cache.replayOnly && config.compile === false) {
     return { test, status: 'skipped', durationMs: 0, costUsd: 0, attempts: 0 };
   }
-  if (!cache.on || config.compile === false) return { ...(await askClaude(test, config, verify, fix, bailSignal, reporter)), source: 'claude' };
+  if (!cache.on || config.compile === false) {
+    const { disagreed: _, ...asked } = await askVotes(test, config, verify, fix, bailSignal, reporter, slots);
+    return { ...asked, source: 'claude' };
+  }
 
   const started = Date.now();
   const { rootDir } = config;
@@ -207,9 +213,10 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache) {
     };
   }
 
-  const result = await askClaude(test, config, cache.compile, false, bailSignal, reporter);
+  const { disagreed, ...result } = await askVotes(test, config, cache.compile, false, bailSignal, reporter, slots);
   const { script, ...verdict } = result.verdict ?? {};
   if (!result.verdict) return { ...result, source: 'claude' };
+  if (disagreed) return { ...result, verdict: /** @type {import('./claude.js').Verdict} */ (verdict), source: 'claude', cacheNote: 'Not compiled: the votes disagree.' };
   const out = { ...result, verdict: /** @type {import('./claude.js').Verdict} */ (verdict), source: /** @type {const} */ ('claude') };
   if (!script) return { ...out, cacheNote: 'Not compiled: Claude returned no replay script.' };
 
@@ -224,6 +231,83 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache) {
   }
   const saved = await store(rootDir, cacheDir, test, script);
   return { ...out, durationMs: Date.now() - started, source: 'compiled', script: saved };
+}
+
+/**
+ * @typedef {<T>(fn: () => Promise<T>) => Promise<T>} Pool
+ * @param {number} size
+ * @returns {Pool}
+ */
+function pool(size) {
+  let active = 0;
+  /** @type {(() => void)[]} */
+  const waiting = [];
+  return async (fn) => {
+    if (active >= size) await new Promise((r) => waiting.push(() => r(undefined)));
+    else active++;
+    try {
+      return await fn();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
+  };
+}
+
+/**
+ * Asks for `votes` verdicts at once and
+ * passes only when they all agree. Every vote takes a slot from the run's
+ * pool, so at most `concurrency` verdicts are in flight in all. Fix mode always takes one vote, since
+ * fixes edit the project. The verdict, script included, is the first vote's;
+ * on disagreement it is a failure that lists every vote, with no script.
+ * @param {TestCase} test
+ * @param {import('./discover.js').Config} config
+ * @param {import('./claude.js').Verifier} verify
+ * @param {boolean} fix
+ * @param {AbortSignal} bailSignal
+ * @param {Reporter} reporter
+ * @param {Pool} slots
+ * @returns {Promise<TestResult & { disagreed?: boolean }>}
+ */
+async function askVotes(test, config, verify, fix, bailSignal, reporter, slots) {
+  const votes = fix ? 1 : Math.max(1, Math.floor(Number(config.votes) || 1));
+  const ask = () => slots(() => askClaude(test, config, verify, fix, bailSignal, reporter));
+  if (votes === 1) return ask();
+  const started = Date.now();
+  /** @type {TestResult[]} */
+  const results = await Promise.all(Array.from({ length: votes }, ask));
+  const costUsd = results.reduce((s, r) => s + r.costUsd, 0);
+  const attempts = results.reduce((s, r) => s + r.attempts, 0);
+  const base = { test, durationMs: Date.now() - started, costUsd, attempts };
+  const said = (r) => (r.verdict ? (r.verdict.pass ? 'pass' : 'fail') : 'no verdict');
+  const kinds = new Set(results.map(said));
+  if (kinds.size === 1) {
+    const first = results[0];
+    if (!first.verdict) return { ...first, ...base };
+    // All agree: keep the first vote that came with a replay script.
+    const withScript = results.find((r) => r.verdict?.script) ?? first;
+    return { ...withScript, ...base };
+  }
+  const counts = ['pass', 'fail', 'no verdict']
+    .map((k) => [k, results.filter((r) => said(r) === k).length])
+    .filter(([, n]) => n)
+    .map(([k, n]) => `${n} ${k}`)
+    .join(', ');
+  const lines = results.map((r, i) => {
+    const why = (r.verdict?.reason || r.error || '').split('\n')[0];
+    return `  ${i + 1}. ${said(r)}${why ? ` — ${why}` : ''}`;
+  });
+  return {
+    ...base,
+    status: 'failed',
+    disagreed: true,
+    verdict: {
+      pass: false,
+      reason: `The ${votes} votes disagree (${counts}):\n${lines.join('\n')}`,
+      evidence: results.flatMap((r) => r.verdict?.evidence ?? []),
+    },
+  };
 }
 
 /**
@@ -276,6 +360,6 @@ async function askClaude(test, config, verify, fix, bailSignal, reporter) {
 
 /** Per-file frontmatter keys that may override the config. */
 function pick(opts) {
-  const keys = ['model', 'effort', 'timeout', 'maxTurns', 'maxBudgetUsd', 'tools', 'retries', 'compile'];
+  const keys = ['model', 'effort', 'timeout', 'maxTurns', 'maxBudgetUsd', 'tools', 'retries', 'compile', 'votes'];
   return Object.fromEntries(keys.filter((k) => opts[k] !== undefined).map((k) => [k, opts[k]]));
 }

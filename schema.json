@@ -76,6 +76,12 @@
       "default": 0,
       "description": "Retries for a test that ended without a verdict (timeout, API error). Failing verdicts are never retried."
     },
+    "votes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1,
+      "description": "Times Claude checks each test that isn't replayed, at once (up to concurrency). The test passes or fails only if every verdict agrees; otherwise it fails, listing each verdict, and isn't compiled. Fix mode always takes one."
+    },
     "compile": {
       "type": "boolean",
       "default": true,

@@ -179,11 +179,12 @@ Unknown keys are an error, so a typo doesn't silently do nothing.
 | `maxBudgetUsd`           | none                                             | Per-test spending cap                                           |
 | `tools`                  | `["Read", "Grep", "Glob", "Bash"]`               | Claude Code tools while checking (fix mode adds `Edit`, `Write`) |
 | `retries`                | `0`                                              | Retries for a test that ended without a verdict                 |
+| `votes`                  | `1`                                              | Verdicts per Claude check; they must all agree or the test fails and isn't compiled |
 | `compile`                | `true`                                           | Compile each test into a replay script and replay it after      |
 | `cacheDir`               | `".mdtest"`                                      | Folder for the replay scripts, relative to `rootDir`. Commit it |
 
 A test file can override `model`, `effort`, `timeout`, `maxTurns`,
-`maxBudgetUsd`, `tools`, `retries` and `compile` in frontmatter:
+`maxBudgetUsd`, `tools`, `retries`, `votes` and `compile` in frontmatter:
 
 ```md
 ---
@@ -200,6 +201,8 @@ tools: [Read, Grep]
 ```
 mdtest [pattern...] [options]          Run the tests
 mdtest init [--testDir dir] [--force]  Add a tests folder, config file and npm script
+mdtest lint [pattern...] [--max-warnings n]
+                                       Warn on vague tests (free, no Claude)
 
   -c, --config <path>         Config file (default: mdtest.config.{js,mjs,json})
   -t, --testNamePattern <re>  Run only tests whose full name matches
@@ -215,6 +218,7 @@ mdtest init [--testDir dir] [--force]  Add a tests folder, config file and npm s
       --timeout <ms>          Per-test timeout (default 300000)
       --maxBudgetUsd <usd>    Per-test spending cap
       --retries <n>           Retry a test that ended without a verdict
+      --votes <n>             Check each test n times; all verdicts must agree
       --json                  Print results as JSON (Jest-like shape)
       --outputFile <path>     Write JSON results to a file
       --rootDir <dir>         Project directory (default: cwd)
@@ -226,6 +230,12 @@ mdtest init [--testDir dir] [--force]  Add a tests folder, config file and npm s
 Patterns are regexes matched against test file paths, as in Jest, or paths to
 test files: `npx mdtest checkout`, `npx mdtest tests/cart.md`. The exit code
 is 1 when any test fails.
+
+`mdtest lint` prints `file:line  test name  — why` for each test that is
+empty without `todo:`, has no concrete value (code span, quote, number, file
+path or flag), or leans on a vague phrase like "works correctly" or "as
+expected". It exits 1 when there are more warnings than `--max-warnings`
+(default 0).
 
 `mdtest init` never overwrites a file unless you pass `--force`. It adds a
 `test` script to `package.json`, or `test:md` if `test` is already taken.
