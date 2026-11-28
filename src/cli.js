@@ -10,6 +10,8 @@ Usage
   mdtest [pattern...] [options]   Run the tests
   mdtest init [--testDir dir] [--force]
                                   Add a tests folder, config file and npm script
+  mdtest eject [pattern...] --to <node|jest|vitest> [--outDir dir] [--force]
+                                  Turn compiled tests into plain test files (free)
 
   Patterns filter test file paths (regex), or name test files directly.
   Test files: every .md in tests/ (except README.md and setup.md),
@@ -34,6 +36,8 @@ Options
       --outputFile <path>     Write JSON results to a file
       --rootDir <dir>         Project directory (default: cwd)
       --testDir <dir>         Test folder (default: tests)
+      --to <runner>           eject: node (default), jest or vitest
+      --outDir <dir>          eject: output folder (default: tests-ejected)
       --version               Print the version
   -v, --verbose               Stream Claude's tool calls as it works
   -h, --help                  Show this help
@@ -64,6 +68,8 @@ export async function main(argv) {
       config: { type: 'string', short: 'c' },
       testDir: { type: 'string' },
       force: { type: 'boolean' },
+      to: { type: 'string' },
+      outDir: { type: 'string' },
       verbose: { type: 'boolean', short: 'v' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean' },
@@ -84,6 +90,19 @@ export async function main(argv) {
   if (positionals[0] === 'init') {
     const { init } = await import('./init.js');
     await init({ rootDir, testDir: values.testDir, force: values.force });
+    return 0;
+  }
+
+  if (positionals[0] === 'eject') {
+    const { eject } = await import('./eject.js');
+    await eject({
+      rootDir,
+      configPath: values.config,
+      patterns: positionals.slice(1),
+      to: values.to,
+      outDir: values.outDir,
+      force: values.force,
+    });
     return 0;
   }
 
