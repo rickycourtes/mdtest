@@ -232,6 +232,9 @@ Unknown keys are an error, so a typo doesn't silently do nothing.
 | `mutationCheck`          | `true`                                           | Keep a passing test's script only if it fails on a breaking edit |
 | `cacheDir`               | `".mdtest"`                                      | Folder for the replay scripts, relative to `rootDir`. Commit it |
 | `sandbox`                | `false`                                          | Run Claude's commands in the SDK sandbox. See [Security](#security) |
+| `coverage`               | `false`                                          | Collect coverage of what replay scripts run (see [Coverage](#coverage)) |
+| `coverageDirectory`      | `"coverage"`                                     | Where coverage reports are written, relative to `rootDir`       |
+| `coverageReporters`      | `["text", "json-summary"]`                       | `text` (table), `json-summary` (`coverage-summary.json`), `lcov` (`lcov.info`) |
 
 A test file can override `model`, `effort`, `timeout`, `maxTurns`,
 `maxBudgetUsd`, `tools`, `retries` and `compile` in frontmatter:
@@ -260,6 +263,8 @@ mdtest eject [pattern...] --to <node|jest|vitest> [--outDir dir] [--force]
       --replay                Run only compiled scripts, never Claude (CI, hooks);
                               a test with no script for its text fails
       --recompile             Ignore compiled scripts and compile again
+      --coverage              Collect coverage of the JS/TS that replay scripts run
+      --coverageDirectory <dir>  Where coverage reports go (default: coverage)
       --list                  List the tests without running them (free)
       --sandbox               Run Claude's commands in the SDK sandbox: no network,
                               no Anthropic credentials (see Security)
@@ -370,6 +375,30 @@ script with `node` from the project root and fails with the script's stdout
 and stderr unless it exits 0. The scripts are copied next to the output, so
 `.mdtest/` isn't needed. Tests whose script is stale or missing are skipped and
 listed. Nothing is overwritten without `--force`.
+
+## Coverage
+
+`mdtest --replay --coverage` runs the compiled scripts with Node's built-in
+V8 coverage (`NODE_V8_COVERAGE`, inherited by any process a script spawns)
+and prints a Jest-like table of `% Funcs` and `% Lines` per source file,
+plus `coverage/coverage-summary.json` in Istanbul's summary shape. Add
+`"coverageReporters": ["text", "json-summary", "lcov"]` for `coverage/lcov.info`.
+
+What it covers, and what it doesn't:
+
+- Only **replays**. Tests Claude checks directly (not yet compiled,
+  `compile: false`, `--fix`) run no code under coverage, so run it with
+  `--replay` once the scripts are compiled.
+- Only JS and TS **run under Node** from those scripts, in files that
+  loaded: under `rootDir`, outside `node_modules`, `cacheDir`, the coverage
+  folder and `*.test.*` / `*.spec.*` files. A file no script loaded is absent,
+  not 0%. TypeScript counts only when Node runs it in place (type
+  stripping); code transpiled by a loader isn't mapped back to its source.
+- Lines are approximated from V8's byte ranges and the source text (comments
+  and blank lines skipped). There is no branch data: `statements` repeats
+  the line counts and `branches` is `Unknown` in the summary.
+- A process killed by a timeout or by mdtest's cleanup of a server a script
+  left running writes no coverage.
 
 ## CI
 

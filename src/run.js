@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { parse } from './parse.js';
 import { findTestFiles, loadConfig, readSetupFiles } from './discover.js';
 import { compileWithClaude, verifyWithClaude } from './claude.js';
+import { collectCoverage, makeRawDir, removeRawDir } from './coverage.js';
 import { exitText, lookup, mutantCopy, prune, replay, replayReason, stage, store } from './cache.js';
 
 /**
@@ -17,6 +18,7 @@ import { exitText, lookup, mutantCopy, prune, replay, replayReason, stage, store
  * @typedef {{
  *   files: { file: string, results: TestResult[] }[], results: TestResult[],
  *   durationMs: number, costUsd: number, success: boolean, bailed: boolean, pruned: string[],
+ *   coverage?: import('./coverage.js').CoverageReport,
  * }} RunSummary
  * @typedef {{
  *   onStart?: (info: { files: TestFile[], fix: boolean }) => void,
@@ -40,7 +42,7 @@ import { exitText, lookup, mutantCopy, prune, replay, replayReason, stage, store
  * ignores the scripts there are and compiles every test again.
  *
  * @typedef {{
- *   on: boolean, skipMissing?: boolean, compile?: import('./claude.js').Verifier, recompile: boolean, replayOnly: boolean,
+ *   on: boolean, skipMissing?: boolean, compile?: import('./claude.js').Verifier, recompile: boolean, replayOnly: boolean, env?: Record<string, string>,
  * }} CacheMode
  */
 
@@ -87,6 +89,10 @@ export async function run(options = {}) {
     replayOnly: Boolean(options.replay),
     skipMissing: Boolean(options.replay && options.skipUncompiled),
   };
+
+  // Replays run with V8 coverage on when asked; the files land in rawCoverage.
+  const rawCoverage = config.coverage && cache.on ? await makeRawDir() : undefined;
+  if (rawCoverage) cache.env = { NODE_V8_COVERAGE: rawCoverage };
 
   reporter.onStart?.({ files, fix });
 
@@ -144,8 +150,20 @@ export async function run(options = {}) {
   const pruned = cache.on && whole
     ? await prune(config.rootDir, String(config.cacheDir), files.flatMap((f) => f.tests))
     : [];
+  /** @type {import('./coverage.js').CoverageReport | undefined} */
+  let coverage;
+  if (rawCoverage) {
+    const files = await collectCoverage(rawCoverage, {
+      rootDir: config.rootDir,
+      cacheDir: String(config.cacheDir),
+      coverageDirectory: String(config.coverageDirectory),
+    });
+    await removeRawDir(rawCoverage);
+    coverage = { files, directory: String(config.coverageDirectory), reporters: [...config.coverageReporters] };
+  }
   /** @type {RunSummary} */
   const summary = {
+    coverage,
     files: files.map((f) => ({ file: f.file, results: /** @type {TestResult[]} */ (byFile.get(f.file)) })),
     results: all,
     durationMs: Date.now() - started,
@@ -181,7 +199,7 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache) {
   const timeout = Number(config.timeout);
   const found = cache.recompile ? undefined : await lookup(rootDir, cacheDir, test);
   if (found) {
-    const r = await replay(rootDir, found, { timeout, signal: bailSignal });
+    const r = await replay(rootDir, found, { timeout, signal: bailSignal, env: cache.env });
     return {
       test,
       status: r.pass ? 'passed' : 'failed',
@@ -219,7 +237,7 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache) {
 
   // Keep the script only if it agrees with Claude when mdtest runs it itself.
   const trial = await stage(rootDir, cacheDir, test, script);
-  const r = await replay(rootDir, trial, { timeout, signal: bailSignal });
+  const r = await replay(rootDir, trial, { timeout, signal: bailSignal, env: cache.env });
   await rm(join(rootDir, trial), { force: true });
   if (bailSignal.aborted) return out;
   if (r.pass !== verdict.pass) {
