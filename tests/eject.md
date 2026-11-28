@@ -17,7 +17,8 @@ two ejected tests.
 
 ## the ejected file runs the scripts and reports a failure's output
 
-Running `node --test tests-ejected` in the temp project (it works with
+Running `node --test tests-ejected/tests/cart.test.mjs` in the temp project
+(pass the file, not the folder: Node 21 to 24 don't expand folders) (it works with
 `.mdtest/` deleted first) exits non-zero, `adds up` passes, and `fails` is
 reported failed with `exited 3`, `out` and `boom` in its message.
 
