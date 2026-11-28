@@ -257,6 +257,7 @@ async function askClaude(test, config, verify, fix, bailSignal, reporter) {
       tools: config.tools,
       maxTurns: config.maxTurns,
       maxBudgetUsd: config.maxBudgetUsd,
+      sandbox: config.sandbox,
       fix,
       signal,
       onEvent: reporter.onTestEvent ? (e) => reporter.onTestEvent?.(test, e) : undefined,

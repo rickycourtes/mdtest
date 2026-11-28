@@ -85,6 +85,21 @@
       "type": "string",
       "default": ".mdtest",
       "description": "Folder, relative to rootDir, that holds the replay scripts. Commit it so CI can replay with no credential."
+    },
+    "sandbox": {
+      "default": false,
+      "description": "Run Claude's Bash commands (compile, verify and fix runs) in the Claude Agent SDK sandbox: no unsandboxed commands, no network beyond localhost, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN and CLAUDE_CODE_OAUTH_TOKEN unset inside it, WebFetch and WebSearch removed. Fails instead of running unsandboxed when the sandbox can't start (macOS, Linux/WSL with bubblewrap). true for these defaults, or an object of Claude Agent SDK sandbox settings merged over them (e.g. {\"network\": {\"allowedDomains\": [\"registry.npmjs.org\"]}}). Not settable from test frontmatter.",
+      "oneOf": [
+        { "type": "boolean" },
+        {
+          "type": "object",
+          "properties": {
+            "network": { "type": "object" },
+            "filesystem": { "type": "object" },
+            "credentials": { "type": "object" }
+          }
+        }
+      ]
     }
   }
 }

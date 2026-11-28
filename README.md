@@ -62,6 +62,7 @@ time, take milliseconds and cost $0, until you edit the test's text. See
 - [How a test is checked](#how-a-test-is-checked)
 - [Compiled tests](#compiled-tests)
 - [CI](#ci)
+- [Security](#security)
 - [Cost and speed](#cost-and-speed)
 - [Library](#library)
 
@@ -229,6 +230,7 @@ Unknown keys are an error, so a typo doesn't silently do nothing.
 | `retries`                | `0`                                              | Retries for a test that ended without a verdict                 |
 | `compile`                | `true`                                           | Compile each test into a replay script and replay it after      |
 | `cacheDir`               | `".mdtest"`                                      | Folder for the replay scripts, relative to `rootDir`. Commit it |
+| `sandbox`                | `false`                                          | Run Claude's commands in the SDK sandbox. See [Security](#security) |
 
 A test file can override `model`, `effort`, `timeout`, `maxTurns`,
 `maxBudgetUsd`, `tools`, `retries` and `compile` in frontmatter:
@@ -258,6 +260,8 @@ mdtest eject [pattern...] --to <node|jest|vitest> [--outDir dir] [--force]
                               a test with no script for its text fails
       --recompile             Ignore compiled scripts and compile again
       --list                  List the tests without running them (free)
+      --sandbox               Run Claude's commands in the SDK sandbox: no network,
+                              no Anthropic credentials (see Security)
   -b, --bail                  Stop after the first failing test
   -j, --concurrency <n>       Tests checked at once (default 4; fix mode: 1)
   -m, --model <id>            Claude model, e.g. claude-opus-5-5
@@ -379,7 +383,104 @@ jobs:
 ```
 
 With `.mdtest/` committed, `--replay` needs no `ANTHROPIC_API_KEY`. Drop
-`--replay` and add the key to have CI compile new or edited tests too.
+`--replay` and add the key to have CI compile new or edited tests too, but
+only on branches you trust: see [Security](#security).
+
+## Security
+
+mdtest runs code from the repository it tests, in two ways. Treat both as
+you would `npm test` on that repository.
+
+**Claude runs commands.** Compile, verify and fix runs go through the Claude
+Agent SDK with `permissionMode: 'dontAsk'` and the tools in `tools` allowed,
+`Bash` included, with the project as the working directory. Claude reads and
+runs whatever it decides it needs: the project's scripts, its test suites,
+`node -e`. It also loads the project's `CLAUDE.md` and `.claude/settings.json`
+(`settingSources: ['project']`), which can add instructions, hooks and
+permission rules. Whoever controls the repository's content (a test file, a
+README, a source comment, `CLAUDE.md`) can steer what Claude does, and
+anything Bash runs inherits the environment of the mdtest process, which holds
+`ANTHROPIC_API_KEY` unless you turn on `sandbox`. Fix mode also lets Claude
+edit files. A test file's frontmatter can change `tools`, so a test can
+grant itself more tools than the config does.
+
+**Replay scripts are code.** Everything in `.mdtest/` is a Node program that
+`--replay` and normal runs execute with plain `node`, with your user's
+permissions and no sandbox. Claude wrote it, but anyone can edit it in a pull
+request. Review changes to `.mdtest/` the way you review any other code; a
+diff there is a diff to code CI will run. mdtest removes `ANTHROPIC_*`
+variables and `CLAUDE_CODE_OAUTH_TOKEN` from the environment replay scripts
+get, always, since they never call Claude. Other secrets in the environment
+(a `GITHUB_TOKEN`, cloud credentials) are passed through.
+
+### Safe CI
+
+- **Pull requests, from forks especially:** run `--replay` only, in a job
+  with no secrets. The `pull_request` event already withholds repository
+  secrets from fork PRs; keep it that way. A malicious PR can still run any
+  code in that job (it can change `.mdtest/` or `package.json`), exactly as
+  with any other test runner, so give the job nothing worth stealing.
+- **Compiling (Claude, with `ANTHROPIC_API_KEY`):** only on `push` to
+  branches you trust, or on a manual or scheduled trigger, after the change
+  is reviewed and merged. Then commit the new `.mdtest/` scripts back, or
+  compile locally and commit them in the PR.
+- **Never** run mdtest from `pull_request_target` (or `workflow_run`) with a
+  checkout of the PR's head. That runs the PR author's code and prompts with
+  your secrets in scope.
+
+### The `sandbox` option
+
+`sandbox: true` in the config, or `--sandbox`, turns on the Claude Agent SDK's
+own command sandbox (Seatbelt on macOS, bubblewrap on Linux and WSL) for
+compile, verify and fix runs. With it:
+
+- every Bash command Claude runs is sandboxed, and the
+  `dangerouslyDisableSandbox` escape is ignored (`allowUnsandboxedCommands:
+  false`);
+- sandboxed commands get no network except localhost (`allowedDomains: []`,
+  `strictAllowlist: true`, `allowLocalBinding: true`);
+- `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN`
+  are unset inside the sandbox (`credentials.envVars` with `mode: 'deny'`);
+- `WebFetch` and `WebSearch` are removed, since they run inside Claude Code
+  and the sandbox does not cover them;
+- the SDK's default filesystem rules apply: commands can write in the project
+  folder and temp folders only;
+- if the sandbox can't start (unsupported platform, bubblewrap missing),
+  the run fails instead of running unsandboxed (`failIfUnavailable: true`).
+
+Pass an object instead of `true` to change these. It is Claude Agent SDK
+sandbox settings, merged over mdtest's: `network` key by key, and
+`credentials.envVars` added to the three above. For example, to let commands
+install packages:
+
+```json
+{ "sandbox": { "network": { "allowedDomains": ["registry.npmjs.org"] } } }
+```
+
+`sandbox` can't be set from a test's frontmatter. The SDK passes these as
+flag settings, and per its settings docs the project's `.claude/settings.json`
+can't loosen the keys above once they are set there.
+
+What it does **not** prevent:
+
+- **Prompt injection.** Claude still reads the repository and can be talked
+  into a wrong verdict, or into writing a replay script that does something
+  else. The sandbox limits what its commands can reach, not what it decides.
+- **Replay scripts.** They run outside the sandbox. Review `.mdtest/`.
+- **Reads.** Sandboxed commands can still read most files your user can
+  (SSH keys, `~/.aws`, other env vars) unless you add
+  `filesystem.denyRead` or `credentials` entries. With no network they have
+  no direct way to send them out, but what they read can end up in Claude's
+  verdict, in a replay script, or in files under the project.
+- **The tools that are not Bash.** Read, Grep and Glob follow the permission
+  rules, not the sandbox, and the Claude Code process itself holds the API key
+  so it can call the API.
+- **Unsupported platforms.** Native Windows has no sandbox here, and neither
+  does a Linux machine or container without bubblewrap: `sandbox: true` fails
+  on those rather than running unsandboxed.
+
+For untrusted code, the dependable boundary is still the job itself: a
+throwaway runner or container with no secrets beyond a spend-capped API key.
 
 `--junit mdtest-junit.xml` writes JUnit XML for CI dashboards: a `testsuite`
 per test file, a `testcase` per test, the reason and evidence in each

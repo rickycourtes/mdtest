@@ -109,6 +109,18 @@ export async function prune(rootDir, cacheDir, tests) {
   return removed;
 }
 
+/** Credentials Claude runs on. Replay scripts never call Claude, so they never get these. */
+export const CLAUDE_CREDENTIAL_ENV = /^(ANTHROPIC_|CLAUDE_CODE_OAUTH_TOKEN$)/;
+
+/**
+ * A copy of env without Anthropic credentials or settings (ANTHROPIC_*,
+ * CLAUDE_CODE_OAUTH_TOKEN), for processes that run repository code.
+ * @param {NodeJS.ProcessEnv} env
+ */
+export function scrubEnv(env) {
+  return Object.fromEntries(Object.entries(env).filter(([k]) => !CLAUDE_CREDENTIAL_ENV.test(k)));
+}
+
 /**
  * @typedef {{ pass: boolean, code: number | null, signal: string | null, output: string, durationMs: number, timedOut: boolean }} Replay
  */
@@ -129,7 +141,7 @@ export function replay(rootDir, rel, { timeout, signal }) {
       cwd: rootDir,
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: group,
-      env: { ...process.env, MDTEST_REPLAY: '1' },
+      env: { ...scrubEnv(process.env), MDTEST_REPLAY: '1' },
     });
     let output = '';
     const keep = (chunk) => {
