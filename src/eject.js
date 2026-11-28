@@ -12,7 +12,7 @@ import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { collect } from './run.js';
-import { lookup, scriptPath } from './cache.js';
+import { lookup, resolveRunner, scriptPath } from './cache.js';
 
 export const TARGETS = ['node', 'jest', 'vitest'];
 
@@ -46,6 +46,7 @@ export async function eject(options = {}) {
 
   for (const f of files) {
     const base = f.file.replace(/\.md$/i, '');
+    const runner = resolveRunner(f.options?.replayRunner ?? config.replayRunner);
     const entries = [];
     for (const t of f.tests) {
       const note = { test: t.fullName, file: f.file };
@@ -53,15 +54,15 @@ export async function eject(options = {}) {
         result.skipped.push(note);
         continue;
       }
-      const rel = await lookup(rootDir, cacheDir, t);
+      const rel = await lookup(rootDir, cacheDir, t, runner);
       if (!rel) {
-        const onDisk = existsSync(join(rootDir, scriptPath(cacheDir, t)));
+        const onDisk = existsSync(join(rootDir, scriptPath(cacheDir, t, runner)));
         (onDisk ? result.stale : result.uncompiled).push(note);
         continue;
       }
       const copy = join(outDir, 'scripts', base, basename(rel));
       outputs.push({ path: copy, copyFrom: join(rootDir, rel) });
-      entries.push({ test: t, script: copy });
+      entries.push({ test: t, script: copy, runner });
       result.ejected.push(note);
     }
     if (!entries.length) continue;
@@ -107,7 +108,7 @@ function summary(r, to, outDir) {
 
 /**
  * @param {{ to: string, file: string, testPath: string, rootDir: string, timeout: number,
- *   entries: { test: import('./parse.js').TestCase, script: string }[] }} a
+ *   entries: { test: import('./parse.js').TestCase, script: string, runner: import('./cache.js').Runner }[] }} a
  */
 function render({ to, file, testPath, rootDir, timeout, entries }) {
   const here = dirname(testPath);
@@ -127,7 +128,9 @@ function render({ to, file, testPath, rootDir, timeout, entries }) {
   const emitIt = (e, pad) => {
     const comment = e.test.body.split('\n').map((l) => `${pad}// ${l}`.trimEnd()).join('\n');
     const scriptRel = relative(here, e.script).split('\\').join('/');
-    const call = `replay(${q(scriptRel)})`;
+    // node runs with whatever node runs the test file; other runners keep their command.
+    const cmd = e.runner.name === 'node' ? '[process.execPath]' : q(e.runner.command);
+    const call = `replay(${cmd}, ${q(scriptRel)})`;
     const head = to === 'jest'
       ? `${pad}it(${q(e.test.name)}, () => {\n${pad}  ${call};\n${pad}}, ${timeout});`
       : `${pad}it(${q(e.test.name)}, { timeout: ${timeout} }, () => {\n${pad}  ${call};\n${pad}});`;
@@ -146,14 +149,14 @@ function render({ to, file, testPath, rootDir, timeout, entries }) {
   }[to];
 
   return `// Ejected from ${file} by mdtest. Each test runs its compiled replay script
-// with node from the project root and expects exit code 0. The scripts are
+// from the project root and expects exit code 0. The scripts are
 // copied under ./scripts next to this file; they don't need .mdtest/.
 ${imports}
 
 const ROOT = resolve(here, ${q(rootRel)});
 
-function replay(script) {
-  const r = spawnSync(process.execPath, [resolve(here, script)], {
+function replay([cmd, ...args], script) {
+  const r = spawnSync(cmd, [...args, resolve(here, script)], {
     cwd: ROOT,
     encoding: 'utf8',
     env: { ...process.env, MDTEST_REPLAY: '1' },

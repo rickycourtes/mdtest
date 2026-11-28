@@ -2,6 +2,8 @@
 // Agent SDK, so it can read files, search and run commands in the project)
 // and gets back a structured verdict.
 
+import { RUNNERS } from './cache.js';
+
 const VERDICT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -47,7 +49,7 @@ const COMPILE_SCHEMA = {
     ...VERDICT_SCHEMA.properties,
     script: {
       type: 'string',
-      description: 'The replay script: the full source of a standalone Node ES module',
+      description: 'The replay script: the full source of a standalone program in the language the replay rules name',
     },
     mutation: {
       type: 'object',
@@ -64,17 +66,68 @@ const COMPILE_SCHEMA = {
 };
 
 // The contract for a replay script. mdtest saves it, keyed by a hash of the
-// test's text, and runs it instead of Claude until that text changes.
-const COMPILE_RULES = `You also write the test's replay script: a standalone Node program that checks the same expectations with no AI, so later runs are deterministic, fast and free. mdtest saves it and runs it as \`node <script>\` with the working directory set to the project root, until the test's text changes.
+// test's text, and runs it instead of Claude until that text changes. The
+// language bullets depend on the replayRunner; the rest is shared.
 
-- One ES module, Node 20 or later. Import only node: built-ins and packages the project already has installed. Resolve project paths from process.cwd(), never from import.meta.url: the script is stored in another folder.
-- Exit 0 when every expectation holds. When one fails, throw (node:assert/strict is best) with a message that names the expectation and shows the actual value. Exit non-zero if anything cannot be checked.
-- Check behaviour through the project's real interfaces: run its commands, import its modules, call its servers. Read source text only when the test is about source text.
-- Assert exactly what the test states, as strictly as it states it, and nothing it doesn't, so a refactor the test doesn't mention never breaks the script.
-- Self-contained and parallel-safe: start and stop everything it needs (servers, databases, temp folders) itself. Scripts run several at a time, so take free ports (listen on port 0, or probe) instead of fixed ones, keep scratch files under os.tmpdir() in a folder of its own, and stop every child process in a finally block, on failure too. Finish well inside the test timeout.
-- Never change project files, never reach the network beyond localhost, never call Claude.
-- Before you return it, write it to a scratch file in the system temp directory and run it from the project root. Its exit code must agree with your verdict: exit 0 when the test passes, non-zero when it fails. Fix the script until it does.
-- When the test passes, also return a mutation: one small edit to the code under test (not to tests, config, fixtures or node_modules) that breaks an expectation the test states, as a file path relative to the project root, exact text found once in that file, and its replacement. mdtest applies it in a temporary copy of the project and keeps the script only if it fails there, so a script that cannot fail is never saved. Check it yourself: apply it in a copy under the system temp directory, never in the project, and confirm the script fails.`;
+/** @param {import('./cache.js').Runner} runner @returns {{ what: string, lang: string[], temp: string }} */
+function runnerRules(runner) {
+  if (runner.name === 'python') {
+    return {
+      what: 'a standalone Python 3 program',
+      lang: [
+        'One Python 3 script. Import only the standard library (plain assert statements or unittest) and packages already installed in the project\'s environment. Resolve project paths from os.getcwd(), never from __file__: the script is stored in another folder.',
+        'Exit 0 when every expectation holds. When one fails, raise AssertionError (assert with a message, or unittest assertions) with a message that names the expectation and shows the actual value. Exit non-zero if anything cannot be checked.',
+      ],
+      temp: 'keep scratch files under tempfile.mkdtemp(), and stop every child process in a finally block, on failure too',
+    };
+  }
+  if (runner.name === 'shell') {
+    return {
+      what: 'a standalone POSIX sh script',
+      lang: [
+        'One POSIX sh script (no bash-only syntax). Start it with set -eu; mdtest runs it with sh -eu too. Use only commands the project and a standard Unix system already have. Resolve project paths from the working directory, never from $0: the script is stored in another folder.',
+        'Exit 0 when every expectation holds. When one fails, print a line to stderr that names the expectation and shows the actual value, then exit non-zero (for example: echo "expected 3 items, got $n" >&2; exit 1). Exit non-zero if anything cannot be checked.',
+      ],
+      temp: 'keep scratch files in a folder of its own from mktemp -d, and stop every background process in a trap on EXIT, on failure too',
+    };
+  }
+  if (runner.name === 'custom') {
+    return {
+      what: `a standalone ${runner.ext} script`,
+      lang: [
+        `One script in the language that \`${runner.display}\` runs (files end in ${runner.ext}). Use only that language's standard library and packages the project already has installed. Resolve project paths from the working directory, never from the script's own location: the script is stored in another folder.`,
+        'Exit 0 when every expectation holds. When one fails, fail loudly (an assertion error or a message on stderr) with a message that names the expectation and shows the actual value, and exit non-zero. Exit non-zero if anything cannot be checked.',
+      ],
+      temp: 'keep scratch files in a temp folder of its own, and stop every child process on failure too',
+    };
+  }
+  return {
+    what: 'a standalone Node program',
+    lang: [
+      'One ES module, Node 20 or later. Import only node: built-ins and packages the project already has installed. Resolve project paths from process.cwd(), never from import.meta.url: the script is stored in another folder.',
+      'Exit 0 when every expectation holds. When one fails, throw (node:assert/strict is best) with a message that names the expectation and shows the actual value. Exit non-zero if anything cannot be checked.',
+    ],
+    temp: 'keep scratch files under os.tmpdir() in a folder of its own, and stop every child process in a finally block, on failure too',
+  };
+}
+
+/** @param {import('./cache.js').Runner} runner */
+export function compileRules(runner = RUNNERS.node) {
+  const { what, lang, temp } = runnerRules(runner);
+  return [
+    `You also write the test's replay script: ${what} that checks the same expectations with no AI, so later runs are deterministic, fast and free. mdtest saves it and runs it as \`${runner.display} <script>\` with the working directory set to the project root, until the test's text changes.`,
+    '',
+    ...[
+      ...lang,
+      'Check behaviour through the project\'s real interfaces: run its commands, import its modules, call its servers. Read source text only when the test is about source text.',
+      'Assert exactly what the test states, as strictly as it states it, and nothing it doesn\'t, so a refactor the test doesn\'t mention never breaks the script.',
+      `Self-contained and parallel-safe: start and stop everything it needs (servers, databases, temp folders) itself. Scripts run several at a time, so take free ports (listen on port 0, or probe) instead of fixed ones, ${temp}. Finish well inside the test timeout.`,
+      'Never change project files, never reach the network beyond localhost, never call Claude.',
+      `Before you return it, write it to a scratch file ending in ${runner.ext} in the system temp directory and run it from the project root with \`${runner.display} <file>\`. Its exit code must agree with your verdict: exit 0 when the test passes, non-zero when it fails. Fix the script until it does.`,
+      'When the test passes, also return a mutation: one small edit to the code under test (not to tests, config, fixtures or dependencies) that breaks an expectation the test states, as a file path relative to the project root, exact text found once in that file, and its replacement. mdtest applies it in a temporary copy of the project and keeps the script only if it fails there, so a script that cannot fail is never saved. Check it yourself: apply it in a copy under the system temp directory, never in the project, and confirm the script fails.',
+    ].map((b) => `- ${b}`),
+  ].join('\n');
+}
 
 /**
  * @typedef {{ file: string, search: string, replace: string }} Mutation
@@ -86,7 +139,7 @@ const COMPILE_RULES = `You also write the test's replay script: a standalone Nod
  * }} VerifyResult
  * @typedef {{
  *   cwd: string, model?: string, effort?: string, tools: string[], maxTurns: number,
- *   maxBudgetUsd?: number, fix?: boolean, signal?: AbortSignal,
+ *   maxBudgetUsd?: number, fix?: boolean, signal?: AbortSignal, runner?: import('./cache.js').Runner,
  *   sandbox?: boolean | Record<string, any>,
  *   onEvent?: (e: { kind: 'tool' | 'text', text: string }) => void,
  * }} VerifyOptions
@@ -153,13 +206,14 @@ export function verifyWithClaude(test, options) {
 
 /**
  * Checks a test like verifyWithClaude, and also writes the replay script:
- * a standalone Node program that checks the same thing with no Claude. The
- * script comes back on the verdict as `script`.
+ * a standalone program (in the language of options.runner, Node by default)
+ * that checks the same thing with no Claude. The script comes back on the
+ * verdict as `script`.
  * @type {Verifier}
  */
 export function compileWithClaude(test, options) {
   const prompt = `${buildPrompt(test)}\n\nAlso write the replay script for this test, run it, and return it as script.`;
-  return ask(prompt, `${VERIFY_SYSTEM}\n\n${COMPILE_RULES}`, COMPILE_SCHEMA, options);
+  return ask(prompt, `${VERIFY_SYSTEM}\n\n${compileRules(options.runner)}`, COMPILE_SCHEMA, options);
 }
 
 /**

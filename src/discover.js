@@ -42,6 +42,8 @@ export const DEFAULTS = {
   coverageDirectory: 'coverage',
   /** Any of "text" (printed), "json-summary" (coverage-summary.json), "lcov" (lcov.info). */
   coverageReporters: ['text', 'json-summary'],
+  /** What replay scripts are written in: "node", "python", "shell" or { ext, command, comment? }. */
+  replayRunner: /** @type {string | { ext: string, command: string[], comment?: string }} */ ('node'),
 };
 
 /**

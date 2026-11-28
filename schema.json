@@ -127,6 +127,32 @@
       "items": { "enum": ["text", "json-summary", "lcov"] },
       "default": ["text", "json-summary"],
       "description": "text prints a table; json-summary writes coverage-summary.json (Istanbul shape); lcov writes lcov.info."
+    },
+    "replayRunner": {
+      "default": "node",
+      "description": "What replay scripts are written in and run with, from the project root: \"node\" (a Node ES module, run with node), \"python\" (run with python3), \"shell\" (run with sh -eu), or a custom runner. Switching runners recompiles. A file's frontmatter can set it to one of the names.",
+      "oneOf": [
+        { "enum": ["node", "python", "shell"] },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ext", "command"],
+          "properties": {
+            "ext": { "type": "string", "pattern": "^\\.[\\w-]+$", "description": "Script file extension, e.g. \".rb\"." },
+            "command": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "minItems": 1,
+              "description": "Command that runs a script; its path is appended. E.g. [\"ruby\"]."
+            },
+            "comment": {
+              "type": "string",
+              "default": "#",
+              "description": "Line-comment marker for the script's mdtest header."
+            }
+          }
+        }
+      ]
     }
   }
 }

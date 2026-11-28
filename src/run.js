@@ -4,7 +4,7 @@ import { parse } from './parse.js';
 import { findTestFiles, loadConfig, readSetupFiles } from './discover.js';
 import { compileWithClaude, verifyWithClaude } from './claude.js';
 import { collectCoverage, makeRawDir, removeRawDir } from './coverage.js';
-import { exitText, lookup, mutantCopy, prune, replay, replayReason, stage, store } from './cache.js';
+import { exitText, lookup, mutantCopy, prune, replay, replayReason, resolveRunner, stage, store } from './cache.js';
 
 /**
  * @typedef {import('./parse.js').TestCase} TestCase
@@ -60,6 +60,16 @@ export async function collect(options = {}) {
   // Setup files are context for every test, ahead of the test file's own.
   const shared = setup.map((s) => s.text);
   if (shared.length) for (const f of files) for (const t of f.tests) t.context = [...shared, ...t.context];
+  // A bad replayRunner fails here, before any test runs (and in --list).
+  resolveRunner(config.replayRunner);
+  for (const f of files) {
+    if (f.options.replayRunner === undefined) continue;
+    try {
+      resolveRunner(f.options.replayRunner);
+    } catch (err) {
+      throw new Error(`${f.file}: ${err instanceof Error ? err.message : err}`);
+    }
+  }
   if (options.testNamePattern) {
     const re = new RegExp(options.testNamePattern, 'i');
     for (const f of files) for (const t of f.tests) if (!re.test(t.fullName) && t.mode !== 'todo') t.mode = 'skip';
@@ -103,6 +113,9 @@ export async function run(options = {}) {
   /** @type {Map<string, number>} */
   const remaining = new Map(files.map((f) => [f.file, f.tests.length]));
   const order = new Map(files.flatMap((f) => f.tests.map((t, i) => [t.id, i])));
+  const runners = new Map(files.map((f) => [f.file, resolveRunner(f.options.replayRunner ?? config.replayRunner)]));
+  /** @param {string} file */
+  const runnerOf = (file) => /** @type {import('./cache.js').Runner} */ (runners.get(file));
 
   /** @param {TestResult} result */
   const finish = (result) => {
@@ -150,7 +163,7 @@ export async function run(options = {}) {
   const whole = !options.patterns?.length && !options.testNamePattern && !bail.signal.aborted &&
     !files.some((f) => f.tests.some((t) => t.mode === 'only'));
   const pruned = cache.on && whole
-    ? await prune(config.rootDir, String(config.cacheDir), files.flatMap((f) => f.tests))
+    ? await prune(config.rootDir, String(config.cacheDir), files.flatMap((f) => f.tests), (t) => runnerOf(t.file))
     : [];
   /** @type {import('./coverage.js').CoverageReport | undefined} */
   let coverage;
@@ -203,9 +216,10 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache, sl
   const { rootDir } = config;
   const cacheDir = String(config.cacheDir);
   const timeout = Number(config.timeout);
-  const found = cache.recompile ? undefined : await lookup(rootDir, cacheDir, test);
+  const runner = resolveRunner(config.replayRunner);
+  const found = cache.recompile ? undefined : await lookup(rootDir, cacheDir, test, runner);
   if (found) {
-    const r = await replay(rootDir, found, { timeout, signal: bailSignal, env: cache.env });
+    const r = await replay(rootDir, found, { timeout, signal: bailSignal, env: cache.env, runner });
     return {
       test,
       status: r.pass ? 'passed' : 'failed',
@@ -217,7 +231,7 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache, sl
       verdict: {
         pass: r.pass,
         reason: r.pass ? 'Replay script passed.' : replayReason(r),
-        evidence: [`node ${found}`],
+        evidence: [`${runner.display} ${found}`],
       },
     };
   }
@@ -235,7 +249,7 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache, sl
     };
   }
 
-  const { disagreed, ...result } = await askVotes(test, config, cache.compile, false, bailSignal, reporter, slots);
+  const { disagreed, ...result } = await askVotes(test, config, cache.compile, false, bailSignal, reporter, slots, runner);
   const { script, mutation, ...verdict } = result.verdict ?? {};
   if (!result.verdict) return { ...result, source: 'claude' };
   if (disagreed) return { ...result, verdict: /** @type {import('./claude.js').Verdict} */ (verdict), source: 'claude', cacheNote: 'Not compiled: the votes disagree.' };
@@ -243,8 +257,8 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache, sl
   if (!script) return { ...out, cacheNote: 'Not compiled: Claude returned no replay script.' };
 
   // Keep the script only if it agrees with Claude when mdtest runs it itself.
-  const trial = await stage(rootDir, cacheDir, test, script);
-  const r = await replay(rootDir, trial, { timeout, signal: bailSignal, env: cache.env });
+  const trial = await stage(rootDir, cacheDir, test, script, runner);
+  const r = await replay(rootDir, trial, { timeout, signal: bailSignal, env: cache.env, runner });
   await rm(join(rootDir, trial), { force: true });
   if (bailSignal.aborted) return out;
   if (r.pass !== verdict.pass) {
@@ -253,11 +267,11 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache, sl
   }
   // A passing script must also be able to fail: run it against broken code.
   if (verdict.pass && config.mutationCheck !== false) {
-    const note = await mutationNote(rootDir, cacheDir, test, script, mutation, { timeout, signal: bailSignal });
+    const note = await mutationNote(rootDir, cacheDir, test, script, mutation, { timeout, signal: bailSignal, runner });
     if (bailSignal.aborted) return out;
     if (note) return { ...out, cacheNote: note };
   }
-  const saved = await store(rootDir, cacheDir, test, script);
+  const saved = await store(rootDir, cacheDir, test, script, runner);
   return { ...out, durationMs: Date.now() - started, source: 'compiled', script: saved };
 }
 
@@ -269,7 +283,7 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache, sl
  * @param {TestCase} test
  * @param {string} script
  * @param {import('./claude.js').Mutation | undefined} mutation
- * @param {{ timeout: number, signal: AbortSignal }} options
+ * @param {{ timeout: number, signal: AbortSignal, runner: import('./cache.js').Runner }} options
  */
 async function mutationNote(rootDir, cacheDir, test, script, mutation, options) {
   if (!mutation) return 'Not compiled: Claude returned no mutation, so there is no check that its replay script can fail.';
@@ -280,7 +294,7 @@ async function mutationNote(rootDir, cacheDir, test, script, mutation, options) 
     return `Not compiled: Claude's mutation does not apply: ${err instanceof Error ? err.message : String(err)}`;
   }
   try {
-    const trial = await stage(dir, cacheDir, test, script);
+    const trial = await stage(dir, cacheDir, test, script, options.runner);
     const r = await replay(dir, trial, options);
     if (r.pass) return `Not compiled: its replay script still passed with Claude's mutation of ${mutation.file} applied, so it can't fail.`;
     return undefined;
@@ -324,11 +338,12 @@ function pool(size) {
  * @param {AbortSignal} bailSignal
  * @param {Reporter} reporter
  * @param {Pool} slots
+ * @param {import('./cache.js').Runner} [runner] the replay runner, when compiling
  * @returns {Promise<TestResult & { disagreed?: boolean }>}
  */
-async function askVotes(test, config, verify, fix, bailSignal, reporter, slots) {
+async function askVotes(test, config, verify, fix, bailSignal, reporter, slots, runner) {
   const votes = fix ? 1 : Math.max(1, Math.floor(Number(config.votes) || 1));
-  const ask = () => slots(() => askClaude(test, config, verify, fix, bailSignal, reporter));
+  const ask = () => slots(() => askClaude(test, config, verify, fix, bailSignal, reporter, runner));
   if (votes === 1) return ask();
   const started = Date.now();
   /** @type {TestResult[]} */
@@ -374,9 +389,10 @@ async function askVotes(test, config, verify, fix, bailSignal, reporter, slots) 
  * @param {boolean} fix
  * @param {AbortSignal} bailSignal
  * @param {Reporter} reporter
+ * @param {import('./cache.js').Runner} [runner] the replay runner, when compiling
  * @returns {Promise<TestResult>}
  */
-async function askClaude(test, config, verify, fix, bailSignal, reporter) {
+async function askClaude(test, config, verify, fix, bailSignal, reporter, runner) {
   const started = Date.now();
   let costUsd = 0;
   let attempts = 0;
@@ -396,6 +412,7 @@ async function askClaude(test, config, verify, fix, bailSignal, reporter) {
       sandbox: config.sandbox,
       fix,
       signal,
+      ...(runner ? { runner } : {}),
       onEvent: reporter.onTestEvent ? (e) => reporter.onTestEvent?.(test, e) : undefined,
     }).catch((err) => ({ error: String(err?.message ?? err), costUsd: 0, turns: 0, durationMs: 0 }));
     if (timeout.aborted) last = { ...last, verdict: undefined, error: `Timed out after ${config.timeout} ms` };
@@ -417,6 +434,6 @@ async function askClaude(test, config, verify, fix, bailSignal, reporter) {
 
 /** Per-file frontmatter keys that may override the config. */
 function pick(opts) {
-  const keys = ['model', 'effort', 'timeout', 'maxTurns', 'maxBudgetUsd', 'tools', 'retries', 'compile', 'votes'];
+  const keys = ['model', 'effort', 'timeout', 'maxTurns', 'maxBudgetUsd', 'tools', 'retries', 'compile', 'votes', 'replayRunner'];
   return Object.fromEntries(keys.filter((k) => opts[k] !== undefined).map((k) => [k, opts[k]]));
 }
