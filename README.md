@@ -200,6 +200,8 @@ tools: [Read, Grep]
 ```
 mdtest [pattern...] [options]          Run the tests
 mdtest init [--testDir dir] [--force]  Add a tests folder, config file and npm script
+mdtest eject [pattern...] --to <node|jest|vitest> [--outDir dir] [--force]
+                                       Turn compiled tests into plain test files (free)
 
   -c, --config <path>         Config file (default: mdtest.config.{js,mjs,json})
   -t, --testNamePattern <re>  Run only tests whose full name matches
@@ -287,6 +289,22 @@ outlive it. A failing replay shows the assertion message from the script.
 
 Commit `.mdtest/`. Then a clone or CI replays every compiled test with no
 credential, and code review shows exactly what each test checks.
+
+### Leaving mdtest
+
+`mdtest eject --to node` (or `jest`, `vitest`) turns your compiled tests into
+ordinary test files, with no Claude and no mdtest at run time:
+
+```
+mdtest eject [pattern] --to node [--outDir tests-ejected] [--force]
+```
+
+It writes one test file per Markdown file, with a `describe` per heading, an
+`it` per test and the Markdown body as a comment. Each `it` runs its replay
+script with `node` from the project root and fails with the script's stdout
+and stderr unless it exits 0. The scripts are copied next to the output, so
+`.mdtest/` isn't needed. Tests whose script is stale or missing are skipped and
+listed. Nothing is overwritten without `--force`.
 
 ## CI
 
