@@ -24,3 +24,22 @@ jobs:
       # --list parses every test file without calling Claude.
       - run: node bin/mdtest.js --list
       - run: node bin/mdtest.js --rootDir example --list
+      # Replay the committed .mdtest/ scripts. No Claude credential needed.
+      # A test with no script for its current text fails, so a test edited
+      # without recompiling is caught here. Recompile with `node bin/mdtest.js`.
+      - run: node bin/mdtest.js --replay
+      # The example has one test that fails on purpose ("applies a discount
+      # code"). Replay it and assert that it is the only failure.
+      - name: Replay example (one expected failure)
+        run: |
+          node bin/mdtest.js --rootDir example --replay --outputFile example-results.json || true
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("example-results.json", "utf8"));
+            const failed = r.testResults.flatMap((f) => f.assertionResults)
+              .filter((a) => a.status === "failed").map((a) => a.fullName);
+            console.log("failed:", failed);
+            if (failed.length !== 1 || !/applies a discount code$/.test(failed[0])) {
+              console.error("expected exactly the discount-code test to fail");
+              process.exit(1);
+            }
+          '
