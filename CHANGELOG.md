@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- README: a screenshot of a test file and its run.
+
 ## 0.3.1
 
 - Publish workflow: skip publishing when the version is already on npm, and

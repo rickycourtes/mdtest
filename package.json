@@ -1,6 +1,6 @@
 {
   "name": "@rickycourtes/mdtest",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Tests written in Markdown, checked by Claude. A Jest-style runner with no test code: describe behaviour in plain language and Claude verifies it against your project.",
   "type": "module",
   "bin": {
