@@ -1,19 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#173a30"/>
-      <stop offset="1" stop-color="#0b1411"/>
-    </linearGradient>
-    <linearGradient id="ok" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#6ee7b7"/>
-      <stop offset="1" stop-color="#10b981"/>
+      <stop offset="0" stop-color="#26262a"/>
+      <stop offset="1" stop-color="#000000"/>
     </linearGradient>
   </defs>
   <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
-  <g stroke="#e6f4ee" stroke-width="60" stroke-linecap="round" fill="none">
-    <path d="M410 228 368 668M584 228 542 668M246 374H684M226 528H664"/>
-  </g>
-  <circle cx="704" cy="704" r="186" fill="#0f1d18"/>
-  <circle cx="704" cy="704" r="150" fill="url(#ok)"/>
-  <path d="M636 706 686 756 776 652" stroke="#fff" stroke-width="50" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M424 250 388 638M576 250 540 638M268 376H676M252 512H660" stroke="#fff" stroke-width="57.4" stroke-linecap="round" fill="none"/>
+  <circle cx="694" cy="694" r="176" fill="#0b0b0c"/>
+  <circle cx="694" cy="694" r="140" fill="#fff"/>
+  <path d="M630 696 676 742 760 646" stroke="#000" stroke-width="48" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
 </svg>
