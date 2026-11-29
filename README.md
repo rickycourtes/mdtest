@@ -1,3 +1,5 @@
+<img src="assets/icon.svg" width="96" height="96" alt="mdtest icon">
+
 # mdtest
 
 Tests written in Markdown and checked by Claude. You describe behaviour in
