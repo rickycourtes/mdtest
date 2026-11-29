@@ -1,4 +1,4 @@
-# <img src="assets/icon.svg" width="48" height="48" alt="" align="absmiddle"> mdtest
+# <sup><img src="assets/icon.svg" width="48" height="48" alt="" align="texttop"></sup>&nbsp; mdtest
 
 Tests written in Markdown and checked by Claude. You describe behaviour in
 plain language, and Claude reads the code, runs commands and decides whether
