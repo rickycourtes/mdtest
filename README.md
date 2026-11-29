@@ -5,6 +5,8 @@ plain language, and Claude reads the code, runs commands and decides whether
 each test passes. The output looks like Jest's. You write no test code and no
 fixtures, and it works on any project in any language.
 
+<img src="assets/screenshot.jpg" alt="Screenshot of mdtest" width="720">
+
 ```md
 # Cart
 
