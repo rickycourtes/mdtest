@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3
+
+- README: the screenshot is WebP (70 KB, was 193 KB JPG).
+
 ## 0.3.2
 
 - README: a screenshot of a test file and its run.
