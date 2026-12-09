@@ -136,7 +136,10 @@ export function compileRules(runner = RUNNERS.node) {
  * }} Verdict
  * @typedef {{
  *   verdict?: Verdict, error?: string, costUsd: number, turns: number, durationMs: number,
+ *   costKnown?: boolean,
  * }} VerifyResult
+ * costKnown is false when the session ended (timeout, abort, crash) before
+ * reporting what it spent: costUsd is then 0 though money was spent.
  * @typedef {{
  *   cwd: string, model?: string, effort?: string, tools: string[], maxTurns: number,
  *   maxBudgetUsd?: number, fix?: boolean, signal?: AbortSignal, runner?: import('./cache.js').Runner,
@@ -237,7 +240,7 @@ async function ask(prompt, systemPrompt, schema, options) {
   options.signal?.addEventListener('abort', onAbort, { once: true });
 
   /** @type {VerifyResult} */
-  const out = { costUsd: 0, turns: 0, durationMs: 0 };
+  const out = { costUsd: 0, turns: 0, durationMs: 0, costKnown: false };
   try {
     const stream = query({
       prompt,
@@ -268,6 +271,7 @@ async function ask(prompt, systemPrompt, schema, options) {
       }
       if (message.type === 'result') {
         out.costUsd = message.total_cost_usd ?? 0;
+        out.costKnown = typeof message.total_cost_usd === 'number';
         out.turns = message.num_turns ?? 0;
         if (message.subtype === 'success' && !message.is_error) {
           out.verdict = toVerdict(message.structured_output ?? message.result);

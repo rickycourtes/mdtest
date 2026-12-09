@@ -228,11 +228,12 @@ Unknown keys are an error, so a typo doesn't silently do nothing.
 | `timeout`                | `300000`                                         | Per-test timeout, in ms                                         |
 | `maxTurns`               | `40`                                             | Most agent turns per test                                       |
 | `maxBudgetUsd`           | none                                             | Per-test spending cap                                           |
+| `maxRunBudgetUsd`        | none                                             | Spending cap for the whole run (see [Cost and speed](#cost-and-speed)) |
 | `tools`                  | `["Read", "Grep", "Glob", "Bash"]`               | Claude Code tools while checking (fix mode adds `Edit`, `Write`) |
 | `retries`                | `0`                                              | Retries for a test that ended without a verdict                 |
 | `votes`                  | `1`                                              | Verdicts per Claude check; they must all agree or the test fails and isn't compiled |
 | `compile`                | `true`                                           | Compile each test into a replay script and replay it after      |
-| `mutationCheck`          | `true`                                           | Keep a passing test's script only if it fails on a breaking edit |
+| `mutationCheck`          | `true`                                           | Keep a passing test's script only if it fails on a breaking edit; `"warn"` keeps it anyway, with a warning |
 | `cacheDir`               | `".mdtest"`                                      | Folder for the replay scripts, relative to `rootDir`. Commit it |
 | `sandbox`                | `false`                                          | Run Claude's commands in the SDK sandbox. See [Security](#security) |
 | `coverage`               | `false`                                          | Collect coverage of what replay scripts run (see [Coverage](#coverage)) |
@@ -241,7 +242,7 @@ Unknown keys are an error, so a typo doesn't silently do nothing.
 | `replayRunner`           | `"node"`                                         | Language of replay scripts: `"node"`, `"python"`, `"shell"` or `{ "ext", "command" }` |
 
 A test file can override `model`, `effort`, `timeout`, `maxTurns`,
-`maxBudgetUsd`, `tools`, `retries`, `votes` and `compile` in frontmatter:
+`maxBudgetUsd`, `tools`, `retries`, `votes`, `compile` and `mutationCheck` in frontmatter:
 
 ```md
 ---
@@ -280,6 +281,8 @@ mdtest lint [pattern...] [--max-warnings n]
   -e, --effort <level>        low | medium | high | xhigh | max
       --timeout <ms>          Per-test timeout (default 300000)
       --maxBudgetUsd <usd>    Per-test spending cap
+      --maxRunBudgetUsd <usd> Spending cap for the whole run: once reached, no new
+                              Claude check starts and the run fails (replays go on)
       --retries <n>           Retry a test that ended without a verdict
       --votes <n>             Check each test n times; all verdicts must agree
       --json                  Print results as JSON (Jest-like shape)
@@ -367,6 +370,12 @@ outlive it. A failing replay shows the assertion message from the script.
   under test. mdtest applies it in a temporary copy of the project
   (`node_modules` linked, not copied) and keeps the script only if it fails
   there. Turn this off with `mutationCheck: false`.
+- The mutation check edits a copy of the project, so it can't break what a
+  test reaches outside it: a server already running, a database, a remote
+  service. Such a script keeps passing on the copy, so it is never saved, and
+  Claude checks the test again on every run. For those tests set
+  `mutationCheck: "warn"` (config or frontmatter): the script is saved, and a
+  `!` line and the `Scripts:` count say it was saved without a mutation check.
 - Fix mode never uses or writes scripts. After a fix, a normal run replays
   the existing script against the fixed code.
 
@@ -558,14 +567,23 @@ per test file, a `testcase` per test, the reason and evidence in each
 ## Cost and speed
 
 Compiling a test is a Claude session: seconds and a few cents. Replaying it
-is a Node process: milliseconds and $0. The summary prints the total cost and
-a `Scripts:` line with how many tests replayed, compiled, could not compile,
-and were pruned. To keep compiles down:
+is a Node process: milliseconds and $0. Before a run, mdtest says how many
+tests Claude will check. The summary prints the total cost and a `Scripts:`
+line with how many tests replayed, compiled, could not compile, and were
+pruned. A test that could not compile is checked by Claude again on every
+run, so the summary warns about those in bold, with what they cost this run.
+A Claude check cut off by a timeout or abort never reports what it spent;
+the cost line then says the total is a lower bound and how many were cut
+off. To keep compiles down:
 
 - Use `--list` (free) while writing tests.
 - Run a slice with `-t` or a file pattern.
 - Use a lower `effort` or a smaller `model` for simple checks.
-- Set `maxBudgetUsd` as a per-test cap.
+- Set `maxBudgetUsd` as a per-test cap, and `maxRunBudgetUsd` (or
+  `--maxRunBudgetUsd`) as a cap for the whole run. Each check may spend only
+  what is left of the run's budget; once it is spent, no new check starts,
+  the tests left are skipped (replays still run) and the run fails. Checks
+  already running when the cap is reached may take it a little over.
 - Keep `setup.md` specific, so Claude doesn't have to search for things.
 
 ## Library

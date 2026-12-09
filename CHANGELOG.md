@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+Fixes for runs that kept paying Claude for the same tests.
+
+- `mutationCheck: "warn"` (config or frontmatter) saves a passing test's
+  script even when the mutation check can't show that it fails, with a
+  warning. The check edits a copy of the project, so a test of a running
+  server, a database or a remote service always "still passed" there and was
+  never compiled: Claude checked it again on every run. The "can't fail" note
+  now says so. `mutationCheck` can now be set in frontmatter.
+- `maxRunBudgetUsd` (and `--maxRunBudgetUsd`) caps a whole run. Each Claude
+  check may spend only what is left; once it is spent, no new check starts,
+  the tests left are skipped (replays still run) and the run fails.
+- Claude checks cut off by a timeout or abort used to count as $0. They are
+  now counted: the cost line says the total is a lower bound and how many
+  were cut off (`uncountedChecks` in JSON).
+- Before a run, mdtest says how many tests Claude will check. When tests
+  can't be compiled, the summary warns in bold that Claude checks them on
+  every run, with what they cost this run.
+- JSON results carry `uncountedChecks` and `budgetStopped`, and per test
+  `warning`, `uncountedAttempts` and `budgetStopped`.
+
 ## 0.3.3
 
 - README: the screenshot is WebP (70 KB, was 193 KB JPG).

@@ -20,14 +20,20 @@ export const DEFAULTS = {
   timeout: 300_000,
   maxTurns: 40,
   maxBudgetUsd: undefined,
+  /** Spending cap for a whole run; once reached, no new Claude check starts. */
+  maxRunBudgetUsd: undefined,
   tools: ['Read', 'Grep', 'Glob', 'Bash'],
   retries: 0,
   /** Verdicts asked for per Claude check; all must agree. */
   votes: 1,
   /** Compile each test into a replay script on its first run, and replay it after. */
   compile: true,
-  /** Keep a compiled script only if it fails against a breaking edit Claude names. */
-  mutationCheck: true,
+  /**
+   * Keep a compiled script only if it fails against a breaking edit Claude
+   * names. "warn" saves it anyway, with a warning, when the check can't show
+   * that (tests of servers or services outside the project folder).
+   */
+  mutationCheck: /** @type {boolean | 'warn'} */ (true),
   /** Folder, relative to rootDir, that holds the replay scripts. Commit it. */
   cacheDir: '.mdtest',
   /**

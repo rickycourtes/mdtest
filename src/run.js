@@ -13,15 +13,19 @@ import { exitText, lookup, mutantCopy, prune, replay, replayReason, resolveRunne
  * @typedef {{
  *   test: TestCase, status: Status, durationMs: number, costUsd: number, attempts: number,
  *   verdict?: import('./claude.js').Verdict, error?: string,
- *   source?: 'claude' | 'compiled' | 'replay', script?: string, cacheNote?: string,
+ *   source?: 'claude' | 'compiled' | 'replay', script?: string, cacheNote?: string, warning?: string,
+ *   uncountedAttempts?: number, budgetStopped?: boolean,
  * }} TestResult
  * @typedef {{
  *   files: { file: string, results: TestResult[] }[], results: TestResult[],
  *   durationMs: number, costUsd: number, success: boolean, bailed: boolean, pruned: string[],
  *   coverage?: import('./coverage.js').CoverageReport,
+ *   uncountedChecks: number, budgetStopped: boolean, maxRunBudgetUsd?: number,
  * }} RunSummary
+ * uncountedChecks counts Claude sessions cut off (timeout, abort) before they
+ * reported their cost, so costUsd is a lower bound when it is above 0.
  * @typedef {{
- *   onStart?: (info: { files: TestFile[], fix: boolean }) => void,
+ *   onStart?: (info: { files: TestFile[], fix: boolean, claudeTests: number, maxRunBudgetUsd?: number }) => void,
  *   onTestStart?: (test: TestCase) => void,
  *   onTestEvent?: (test: TestCase, event: { kind: string, text: string }) => void,
  *   onTestDone?: (result: TestResult) => void,
@@ -44,6 +48,10 @@ import { exitText, lookup, mutantCopy, prune, replay, replayReason, resolveRunne
  * @typedef {{
  *   on: boolean, skipMissing?: boolean, compile?: import('./claude.js').Verifier, recompile: boolean, replayOnly: boolean, env?: Record<string, string>,
  * }} CacheMode
+ *
+ * The run's spending, shared by every Claude check. Once spent reaches cap,
+ * no new check starts: the tests left are skipped (replays still run).
+ * @typedef {{ cap?: number, spent: number, stopped: boolean }} Budget
  */
 
 /**
@@ -102,11 +110,16 @@ export async function run(options = {}) {
     skipMissing: Boolean(options.replay && options.skipUncompiled),
   };
 
+  const cap = Number(config.maxRunBudgetUsd);
+  /** @type {Budget} */
+  const budget = { cap: cap > 0 ? cap : undefined, spent: 0, stopped: false };
+
   // Replays run with V8 coverage on when asked; the files land in rawCoverage.
   const rawCoverage = config.coverage && cache.on ? await makeRawDir() : undefined;
   if (rawCoverage) cache.env = { NODE_V8_COVERAGE: rawCoverage };
 
-  reporter.onStart?.({ files, fix });
+  const claudeTests = await countClaudeTests(files, config, cache, fix);
+  reporter.onStart?.({ files, fix, claudeTests, maxRunBudgetUsd: budget.cap });
 
   /** @type {Map<string, TestResult[]>} */
   const byFile = new Map(files.map((f) => [f.file, []]));
@@ -150,7 +163,7 @@ export async function run(options = {}) {
         continue;
       }
       reporter.onTestStart?.(test);
-      const result = await runOne(test, { ...config, ...pick(opts) }, verify, fix, bail.signal, reporter, cache, slots);
+      const result = await runOne(test, { ...config, ...pick(opts) }, verify, fix, bail.signal, reporter, cache, slots, budget);
       finish(result);
       if (options.bail && result.status === 'failed') bail.abort();
     }
@@ -183,12 +196,39 @@ export async function run(options = {}) {
     results: all,
     durationMs: Date.now() - started,
     costUsd: all.reduce((s, r) => s + r.costUsd, 0),
-    success: all.every((r) => r.status !== 'failed'),
+    // A run that stopped at its budget left tests unchecked, so it doesn't pass.
+    success: all.every((r) => r.status !== 'failed') && !budget.stopped,
     bailed: bail.signal.aborted,
     pruned,
+    uncountedChecks: all.reduce((s, r) => s + (r.uncountedAttempts ?? 0), 0),
+    budgetStopped: budget.stopped,
+    ...(budget.cap !== undefined ? { maxRunBudgetUsd: budget.cap } : {}),
   };
   reporter.onDone?.(summary);
   return summary;
+}
+
+/**
+ * How many tests this run will hand to Claude (the rest replay, skip or fail
+ * for want of a script), so the reporter can say so before spending.
+ * @param {TestFile[]} files
+ * @param {import('./discover.js').Config} config
+ * @param {CacheMode} cache
+ * @param {boolean} fix
+ */
+async function countClaudeTests(files, config, cache, fix) {
+  let n = 0;
+  for (const f of files) {
+    const conf = { ...config, ...pick(f.options) };
+    const runner = resolveRunner(conf.replayRunner);
+    for (const t of f.tests) {
+      if (t.mode === 'skip' || t.mode === 'todo') continue;
+      if (fix || !cache.on || conf.compile === false) {
+        if (!(cache.replayOnly && conf.compile === false)) n++;
+      } else if (!cache.replayOnly && (cache.recompile || !(await lookup(config.rootDir, String(config.cacheDir), t, runner)))) n++;
+    }
+  }
+  return n;
 }
 
 /**
@@ -200,15 +240,16 @@ export async function run(options = {}) {
  * @param {Reporter} reporter
  * @param {CacheMode} cache
  * @param {Pool} slots
+ * @param {Budget} budget
  * @returns {Promise<TestResult>}
  */
-async function runOne(test, config, verify, fix, bailSignal, reporter, cache, slots) {
+async function runOne(test, config, verify, fix, bailSignal, reporter, cache, slots, budget) {
   // A test that opts out of compiling needs Claude, which --replay never calls.
   if (cache.replayOnly && config.compile === false) {
     return { test, status: 'skipped', durationMs: 0, costUsd: 0, attempts: 0 };
   }
   if (!cache.on || config.compile === false) {
-    const { disagreed: _, ...asked } = await askVotes(test, config, verify, fix, bailSignal, reporter, slots);
+    const { disagreed: _, ...asked } = await askVotes(test, config, verify, fix, bailSignal, reporter, slots, budget);
     return { ...asked, source: 'claude' };
   }
 
@@ -249,7 +290,7 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache, sl
     };
   }
 
-  const { disagreed, ...result } = await askVotes(test, config, cache.compile, false, bailSignal, reporter, slots, runner);
+  const { disagreed, ...result } = await askVotes(test, config, cache.compile, false, bailSignal, reporter, slots, budget, runner);
   const { script, mutation, ...verdict } = result.verdict ?? {};
   if (!result.verdict) return { ...result, source: 'claude' };
   if (disagreed) return { ...result, verdict: /** @type {import('./claude.js').Verdict} */ (verdict), source: 'claude', cacheNote: 'Not compiled: the votes disagree.' };
@@ -266,18 +307,23 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache, sl
     return { ...out, cacheNote: `Not compiled: Claude's verdict is ${verdict.pass ? 'pass' : 'fail'}, but its replay script ${said}` };
   }
   // A passing script must also be able to fail: run it against broken code.
+  // With mutationCheck "warn" a script the check can't vouch for is still
+  // saved, with a warning: the check edits a copy of the project, so it can't
+  // break a server, database or service the test reaches outside that copy.
+  let warning;
   if (verdict.pass && config.mutationCheck !== false) {
     const note = await mutationNote(rootDir, cacheDir, test, script, mutation, { timeout, signal: bailSignal, runner });
     if (bailSignal.aborted) return out;
-    if (note) return { ...out, cacheNote: note };
+    if (note && config.mutationCheck !== 'warn') return { ...out, cacheNote: `Not compiled: ${note}` };
+    if (note) warning = `Saved without a mutation check: ${note}`;
   }
   const saved = await store(rootDir, cacheDir, test, script, runner);
-  return { ...out, durationMs: Date.now() - started, source: 'compiled', script: saved };
+  return { ...out, durationMs: Date.now() - started, source: 'compiled', script: saved, ...(warning ? { warning } : {}) };
 }
 
 /**
  * Runs a script in a temp copy of the project with the mutation applied.
- * @returns {Promise<string | undefined>} why the script is not kept, or undefined if it failed as it should
+ * @returns {Promise<string | undefined>} why the check failed, or undefined if the script failed as it should
  * @param {string} rootDir
  * @param {string} cacheDir
  * @param {TestCase} test
@@ -286,17 +332,21 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache, sl
  * @param {{ timeout: number, signal: AbortSignal, runner: import('./cache.js').Runner }} options
  */
 async function mutationNote(rootDir, cacheDir, test, script, mutation, options) {
-  if (!mutation) return 'Not compiled: Claude returned no mutation, so there is no check that its replay script can fail.';
+  if (!mutation) return 'Claude returned no mutation, so there is no check that its replay script can fail.';
   let dir;
   try {
     dir = await mutantCopy(rootDir, cacheDir, mutation);
   } catch (err) {
-    return `Not compiled: Claude's mutation does not apply: ${err instanceof Error ? err.message : String(err)}`;
+    return `Claude's mutation does not apply: ${err instanceof Error ? err.message : String(err)}`;
   }
   try {
     const trial = await stage(dir, cacheDir, test, script, options.runner);
     const r = await replay(dir, trial, options);
-    if (r.pass) return `Not compiled: its replay script still passed with Claude's mutation of ${mutation.file} applied, so it can't fail.`;
+    if (r.pass) {
+      return `its replay script still passed with Claude's mutation of ${mutation.file} applied, so it can't fail. ` +
+        'If the test checks a server, database or anything else outside the project folder, the mutated copy never reaches it: ' +
+        'set mutationCheck: "warn" (config or frontmatter) to save such scripts anyway.';
+    }
     return undefined;
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -338,19 +388,23 @@ function pool(size) {
  * @param {AbortSignal} bailSignal
  * @param {Reporter} reporter
  * @param {Pool} slots
+ * @param {Budget} budget
  * @param {import('./cache.js').Runner} [runner] the replay runner, when compiling
  * @returns {Promise<TestResult & { disagreed?: boolean }>}
  */
-async function askVotes(test, config, verify, fix, bailSignal, reporter, slots, runner) {
+async function askVotes(test, config, verify, fix, bailSignal, reporter, slots, budget, runner) {
   const votes = fix ? 1 : Math.max(1, Math.floor(Number(config.votes) || 1));
-  const ask = () => slots(() => askClaude(test, config, verify, fix, bailSignal, reporter, runner));
+  const ask = () => slots(() => askClaude(test, config, verify, fix, bailSignal, reporter, budget, runner));
   if (votes === 1) return ask();
   const started = Date.now();
   /** @type {TestResult[]} */
   const results = await Promise.all(Array.from({ length: votes }, ask));
   const costUsd = results.reduce((s, r) => s + r.costUsd, 0);
   const attempts = results.reduce((s, r) => s + r.attempts, 0);
-  const base = { test, durationMs: Date.now() - started, costUsd, attempts };
+  const uncountedAttempts = results.reduce((s, r) => s + (r.uncountedAttempts ?? 0), 0);
+  const base = { test, durationMs: Date.now() - started, costUsd, attempts, ...(uncountedAttempts ? { uncountedAttempts } : {}) };
+  const stopped = results.find((r) => r.budgetStopped);
+  if (stopped) return { ...base, status: 'skipped', budgetStopped: true, error: stopped.error };
   const said = (r) => (r.verdict ? (r.verdict.pass ? 'pass' : 'fail') : 'no verdict');
   const kinds = new Set(results.map(said));
   if (kinds.size === 1) {
@@ -389,16 +443,30 @@ async function askVotes(test, config, verify, fix, bailSignal, reporter, slots, 
  * @param {boolean} fix
  * @param {AbortSignal} bailSignal
  * @param {Reporter} reporter
+ * @param {Budget} budget
  * @param {import('./cache.js').Runner} [runner] the replay runner, when compiling
  * @returns {Promise<TestResult>}
  */
-async function askClaude(test, config, verify, fix, bailSignal, reporter, runner) {
+async function askClaude(test, config, verify, fix, bailSignal, reporter, budget, runner) {
   const started = Date.now();
   let costUsd = 0;
   let attempts = 0;
+  let uncountedAttempts = 0;
   let last;
   const tries = 1 + Math.max(0, Number(config.retries) || 0);
+  const counted = () => (uncountedAttempts ? { uncountedAttempts } : {});
   while (attempts < tries) {
+    if (budget.cap !== undefined && budget.spent >= budget.cap) {
+      budget.stopped = true;
+      return {
+        test, status: 'skipped', durationMs: Date.now() - started, costUsd, attempts, ...counted(), budgetStopped: true,
+        error: `Not checked: the run reached its budget (maxRunBudgetUsd $${budget.cap}).`,
+      };
+    }
+    // A check may spend no more than what is left of the run's budget.
+    const left = budget.cap === undefined ? undefined : budget.cap - budget.spent;
+    const perTest = config.maxBudgetUsd === undefined ? undefined : Number(config.maxBudgetUsd);
+    const maxBudgetUsd = left === undefined ? perTest : Math.min(perTest ?? Infinity, left);
     attempts++;
     const timeout = AbortSignal.timeout(Number(config.timeout));
     const signal = AbortSignal.any([timeout, bailSignal]);
@@ -408,7 +476,7 @@ async function askClaude(test, config, verify, fix, bailSignal, reporter, runner
       effort: config.effort,
       tools: config.tools,
       maxTurns: config.maxTurns,
-      maxBudgetUsd: config.maxBudgetUsd,
+      maxBudgetUsd,
       sandbox: config.sandbox,
       fix,
       signal,
@@ -417,6 +485,8 @@ async function askClaude(test, config, verify, fix, bailSignal, reporter, runner
     }).catch((err) => ({ error: String(err?.message ?? err), costUsd: 0, turns: 0, durationMs: 0 }));
     if (timeout.aborted) last = { ...last, verdict: undefined, error: `Timed out after ${config.timeout} ms` };
     costUsd += last.costUsd ?? 0;
+    budget.spent += last.costUsd ?? 0;
+    if (last.costKnown === false) uncountedAttempts++;
     // Retry only when Claude could not reach a verdict, never to re-roll a failure.
     if (last.verdict || bailSignal.aborted) break;
   }
@@ -427,6 +497,7 @@ async function askClaude(test, config, verify, fix, bailSignal, reporter, runner
     durationMs: Date.now() - started,
     costUsd,
     attempts,
+    ...counted(),
     ...(verdict ? { verdict } : {}),
     ...(!verdict && last?.error ? { error: last.error } : {}),
   };
@@ -434,6 +505,6 @@ async function askClaude(test, config, verify, fix, bailSignal, reporter, runner
 
 /** Per-file frontmatter keys that may override the config. */
 function pick(opts) {
-  const keys = ['model', 'effort', 'timeout', 'maxTurns', 'maxBudgetUsd', 'tools', 'retries', 'compile', 'votes', 'replayRunner'];
+  const keys = ['model', 'effort', 'timeout', 'maxTurns', 'maxBudgetUsd', 'tools', 'retries', 'compile', 'votes', 'replayRunner', 'mutationCheck'];
   return Object.fromEntries(keys.filter((k) => opts[k] !== undefined).map((k) => [k, opts[k]]));
 }

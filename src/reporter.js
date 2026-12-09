@@ -25,11 +25,13 @@ export function defaultReporter(opts = {}) {
   let fixMode = false;
 
   return {
-    onStart({ files, fix }) {
+    onStart({ files, fix, claudeTests, maxRunBudgetUsd }) {
       fixMode = fix;
       const count = files.reduce((n, f) => n + f.tests.length, 0);
+      const cap = maxRunBudgetUsd !== undefined ? `, run budget ${money(maxRunBudgetUsd)}` : '';
       if (!files.length) out(c.yellow('No Markdown tests found.'));
-      else if (fix) out(c.dim(`Fix mode: Claude will change code to make ${count} test(s) pass.\n`));
+      else if (fix) out(c.dim(`Fix mode: Claude will change code to make ${count} test(s) pass${cap}.\n`));
+      else if (claudeTests) out(c.yellow(`Claude will check ${claudeTests} of ${count} test(s); the rest replay for free${cap}.\n`));
     },
     onTestStart(test) {
       if (opts.verbose) out(`${c.runBadge(' RUNS ')} ${c.dim(test.file)} ${test.fullName}`);
@@ -61,6 +63,8 @@ export function defaultReporter(opts = {}) {
           for (const ch of r.verdict.changes) out(`${pad}  ${c.cyan('±')} ${c.dim(ch)}`);
         }
         if (r.cacheNote) out(`${pad}  ${c.yellow('!')} ${c.dim(r.cacheNote)}`);
+        if (r.warning) out(`${pad}  ${c.yellow('!')} ${c.dim(r.warning)}`);
+        if (r.budgetStopped) out(`${pad}  ${c.yellow('!')} ${c.dim(r.error ?? 'Not checked: the run reached its budget.')}`);
       }
       for (const r of results.filter((x) => x.status === 'failed')) {
         out();
@@ -96,16 +100,37 @@ export function defaultReporter(opts = {}) {
         [tally('passed'), 'passed', (s) => c.bold(c.green(s))],
       ], summary.results.length)}`);
       out(`${c.bold('Time:       ')} ${time(summary.durationMs)}`);
-      out(`${c.bold('Cost:       ')} ${money(summary.costUsd)}`);
+      const cut = summary.uncountedChecks ?? 0;
+      const costNote = cut
+        ? c.yellow(` or more: ${cut} Claude check(s) were cut off (timeout or abort) before reporting what they spent`)
+        : '';
+      out(`${c.bold('Cost:       ')} ${money(summary.costUsd)}${costNote}`);
       const by = (s) => summary.results.filter((r) => r.source === s).length;
-      const uncached = summary.results.filter((r) => r.cacheNote).length;
+      const uncachedResults = summary.results.filter((r) => r.cacheNote);
+      const uncached = uncachedResults.length;
+      const unchecked = summary.results.filter((r) => r.warning).length;
       const compiledLine = [
         [by('replay'), 'replayed'],
         [by('compiled'), 'compiled'],
+        [unchecked, 'saved without a mutation check'],
         [uncached, 'not compiled'],
         [summary.pruned?.length ?? 0, 'pruned'],
       ].filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`).join(', ');
       if (compiledLine) out(`${c.bold('Scripts:    ')} ${compiledLine}`);
+      if (uncached) {
+        const spent = uncachedResults.reduce((s, r) => s + r.costUsd, 0);
+        out(c.yellow(c.bold(
+          `\n! ${uncached} test(s) could not be compiled, so Claude checks them again on every run ` +
+            `(${money(spent)} this run). The ! lines above say why.`,
+        )));
+      }
+      if (summary.budgetStopped) {
+        const left = summary.results.filter((r) => r.budgetStopped).length;
+        out(c.yellow(c.bold(
+          `! The run reached its budget (maxRunBudgetUsd ${money(summary.maxRunBudgetUsd ?? 0)}): ` +
+            `${left} test(s) were not checked, so the run fails.`,
+        )));
+      }
       if (summary.bailed) out(c.dim('Bailed after the first failure.'));
       out(c.dim('Ran all Markdown test suites.'));
     },
@@ -144,6 +169,8 @@ export function toJSON(summary) {
     numTodoTests: count('todo'),
     durationMs: summary.durationMs,
     costUsd: summary.costUsd,
+    uncountedChecks: summary.uncountedChecks ?? 0,
+    budgetStopped: Boolean(summary.budgetStopped),
     testResults: summary.files.map((f) => ({
       name: f.file,
       status: f.results.some((r) => r.status === 'failed') ? 'failed' : 'passed',
@@ -159,6 +186,9 @@ export function toJSON(summary) {
         ...(r.source ? { source: r.source } : {}),
         ...(r.script ? { script: r.script } : {}),
         ...(r.cacheNote ? { cacheNote: r.cacheNote } : {}),
+        ...(r.warning ? { warning: r.warning } : {}),
+        ...(r.uncountedAttempts ? { uncountedAttempts: r.uncountedAttempts } : {}),
+        ...(r.budgetStopped ? { budgetStopped: true } : {}),
         reason: r.verdict?.reason ?? r.error,
         evidence: r.verdict?.evidence ?? [],
         ...(r.verdict?.changes ? { changes: r.verdict.changes } : {}),

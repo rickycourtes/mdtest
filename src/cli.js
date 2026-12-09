@@ -39,6 +39,8 @@ Options
   -e, --effort <level>        low | medium | high | xhigh | max
       --timeout <ms>          Per-test timeout (default 300000)
       --maxBudgetUsd <usd>    Per-test spending cap
+      --maxRunBudgetUsd <usd> Spending cap for the whole run: once reached, no new
+                              Claude check starts and the run fails (replays go on)
       --retries <n>           Retry a test that ended without a verdict
       --votes <n>             Check each test n times; all verdicts must agree
       --json                  Print results as JSON
@@ -78,6 +80,7 @@ export async function main(argv) {
       effort: { type: 'string', short: 'e' },
       timeout: { type: 'string' },
       maxBudgetUsd: { type: 'string' },
+      maxRunBudgetUsd: { type: 'string' },
       retries: { type: 'string' },
       votes: { type: 'string' },
       'max-warnings': { type: 'string' },
@@ -146,6 +149,7 @@ export async function main(argv) {
       concurrency: num(values.concurrency),
       timeout: num(values.timeout),
       maxBudgetUsd: num(values.maxBudgetUsd),
+      maxRunBudgetUsd: num(values.maxRunBudgetUsd),
       retries: num(values.retries),
       sandbox: values.sandbox || undefined,
       votes: num(values.votes),
