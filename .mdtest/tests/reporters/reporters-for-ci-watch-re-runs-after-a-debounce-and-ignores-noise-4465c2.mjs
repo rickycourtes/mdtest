@@ -1,5 +1,5 @@
 // mdtest-test: tests/reporters.md#Reporters for CI › watch re-runs after a debounce and ignores noise
-// mdtest-hash: dd66c78ebcb1a97702a4656edebd50801544f6630b3280b288f903041e3a9c7d
+// mdtest-hash: 248d8e8a2d6a46d591a7cc1cae29c67f5c4aef0aa2a2a0dea85debf3108005ab
 // Compiled by mdtest from tests/reporters.md:61. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

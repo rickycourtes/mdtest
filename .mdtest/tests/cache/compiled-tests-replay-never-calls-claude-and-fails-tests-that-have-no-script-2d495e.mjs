@@ -1,5 +1,5 @@
 // mdtest-test: tests/cache.md#Compiled tests › replay never calls Claude and fails tests that have no script
-// mdtest-hash: d4ed0f05511394116a73bdd39b9e024318b19cf8ad8f7ddfeb5a5aed912ccc55
+// mdtest-hash: 378140966105731ceb5621daf91d365b812f40f56984e5e317dc2d881f3613c3
 // Compiled by mdtest from tests/cache.md:45. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

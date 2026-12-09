@@ -1,5 +1,5 @@
 // mdtest-test: tests/coverage.md#Coverage › functions and lines come out as expected
-// mdtest-hash: db0b3d35e12e6751787b05e2cbcadeff9772fc2823db0de0dee40c40437dbc95
+// mdtest-hash: 0c88ec3a575b9fece4245dc70a8f9bcda319adc1cb523590dc8af822768fec13
 // Compiled by mdtest from tests/coverage.md:18. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

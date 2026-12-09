@@ -1,5 +1,5 @@
 // mdtest-test: tests/reporters.md#Reporters for CI › the CLI writes the files when asked
-// mdtest-hash: 1a2ee8ce10733bd828ce58e14757dc9201197509a02be9e2be82b76f29b7b8a0
+// mdtest-hash: 6fa6869160956eb77e494a5cc47b887e5945af50245eb88aa78984949fc1bfce
 // Compiled by mdtest from tests/reporters.md:46. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

@@ -1,5 +1,5 @@
 // mdtest-test: tests/votes.md#Votes › agreeing votes pass and sum their cost
-// mdtest-hash: afdf7b1db6fab0a39f780fdabb882b63ad0885501283daebd1012336ca24930e
+// mdtest-hash: 12fad4ec6a2b9829b9cafcfe2a75ccf331905eede61d641f295a1c7fb9a0db5f
 // Compiled by mdtest from tests/votes.md:12. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

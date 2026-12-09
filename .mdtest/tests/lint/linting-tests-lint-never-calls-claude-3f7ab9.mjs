@@ -1,5 +1,5 @@
 // mdtest-test: tests/lint.md#Linting tests › lint never calls Claude
-// mdtest-hash: 4d3561e1697f357918e6d6ae2ba9ba8424812c5f2ab8a97c88c97a9bbced2d66
+// mdtest-hash: 7705be6994c8aae717de17511468aa88958dbe183a6d643c25b7bbb60bb51aa3
 // Compiled by mdtest from tests/lint.md:44. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

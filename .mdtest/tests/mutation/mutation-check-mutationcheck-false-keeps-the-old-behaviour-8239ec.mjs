@@ -1,5 +1,5 @@
 // mdtest-test: tests/mutation.md#Mutation check › mutationCheck: false keeps the old behaviour
-// mdtest-hash: 31d405c8ee8c57e1568ae5a9afd97d37edefaf57be89d599165b1dc853c03f16
+// mdtest-hash: b919cce17197215f096d2fd2a7a8de56ddbdf4097ff2692495976cb082d8d28a
 // Compiled by mdtest from tests/mutation.md:35. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

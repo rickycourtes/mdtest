@@ -67,7 +67,7 @@
     "maxRunBudgetUsd": {
       "type": "number",
       "exclusiveMinimum": 0,
-      "description": "Spending cap for a whole run, in US dollars. Each Claude check may spend at most what is left; once the run has spent it, no new check starts, the tests left are skipped (replays still run) and the run fails. Checks already running may take it a little over."
+      "description": "Spending cap for a whole run, in US dollars. Each Claude check may spend at most what is left; once the run has spent it, no new check starts, the tests left are skipped (replays still run) and the run fails. It may go a little over: checks already running finish their turn, and the SDK checks a budget between turns."
     },
     "tools": {
       "type": "array",

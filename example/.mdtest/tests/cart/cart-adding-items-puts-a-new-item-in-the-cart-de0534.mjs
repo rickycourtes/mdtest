@@ -1,5 +1,5 @@
 // mdtest-test: tests/cart.md#Cart › adding items › puts a new item in the cart
-// mdtest-hash: d87e87ea5601f1b90a734c7cb66c4f2a3daaf5f8d850ff1811d2d1d3ae253bae
+// mdtest-hash: 63e4c1137fa3d175b87381ac006df102c81ad1faefb7d7d6fd38c90a6380970e
 // Compiled by mdtest from tests/cart.md:9. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

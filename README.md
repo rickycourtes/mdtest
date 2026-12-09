@@ -347,15 +347,22 @@ dropped, the test reports Claude's verdict, and a `!` line under it says why.
 .mdtest/tests/cart/cart-totals-applies-a-discount-code-3fa2c1.mjs
 ```
 
-Each script is keyed by a hash of its test's name, body and context
-(including setup files). Until that text changes, every run replays the
+Each script is keyed by a hash of its test's name, body and the context
+from its own file (text above its headings). Setup files are not part of
+the key. Until that text changes, every run replays the
 script with its runner (`node` by default), from the project root, under the test's `timeout`. Its
 whole process group is killed when it ends, so a server it starts can't
 outlive it. A failing replay shows the assertion message from the script.
 
-- Edit a test, or a setup file it reads, and only the tests whose text
-  changed are compiled again. Changing the code under test never recompiles:
-  the script is the test, and it runs against the new code.
+- Edit a test and only the tests whose text changed are compiled again.
+  Changing the code under test never recompiles: the script is the test,
+  and it runs against the new code.
+- Editing a setup file recompiles nothing. Setup files tell Claude where
+  things are; the expectations live in the tests. If a setup change should
+  change the scripts (a new port, a moved entry point), run `--recompile`,
+  with a pattern to limit it. Scripts compiled before 0.4 kept setup files
+  in their key: they still replay, and the next normal run (not `--replay`)
+  rewrites their key, so upgrading recompiles nothing.
 - A full run (no pattern, `-t` or `only:`) deletes the scripts of tests that
   no longer exist.
 - `--recompile` compiles again, for example after a refactor the test
@@ -572,9 +579,9 @@ tests Claude will check. The summary prints the total cost and a `Scripts:`
 line with how many tests replayed, compiled, could not compile, and were
 pruned. A test that could not compile is checked by Claude again on every
 run, so the summary warns about those in bold, with what they cost this run.
-A Claude check cut off by a timeout or abort never reports what it spent;
-the cost line then says the total is a lower bound and how many were cut
-off. To keep compiles down:
+If a Claude check ends without reporting what it spent (its process
+crashed or was killed), the cost line says the total is a lower bound and
+how many checks went uncounted. To keep compiles down:
 
 - Use `--list` (free) while writing tests.
 - Run a slice with `-t` or a file pattern.
@@ -582,8 +589,9 @@ off. To keep compiles down:
 - Set `maxBudgetUsd` as a per-test cap, and `maxRunBudgetUsd` (or
   `--maxRunBudgetUsd`) as a cap for the whole run. Each check may spend only
   what is left of the run's budget; once it is spent, no new check starts,
-  the tests left are skipped (replays still run) and the run fails. Checks
-  already running when the cap is reached may take it a little over.
+  the tests left are skipped (replays still run) and the run fails. Both caps
+  can go a little over: the SDK checks a budget between Claude's turns, not
+  during one, and checks already running finish.
 - Keep `setup.md` specific, so Claude doesn't have to search for things.
 
 ## Library

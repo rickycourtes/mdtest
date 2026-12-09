@@ -1,5 +1,5 @@
 // mdtest-test: tests/replay-runner.md#Replay runners › python scripts are saved as .py with # headers and replayed with python3
-// mdtest-hash: 62b8ce3c32d0d250ffe1d2f398b64e4b565c9e73b43835b0fa9ec2d7ddb790f3
+// mdtest-hash: d0867acd8d562abf0f859a935ac3c83ec1352d0b23e9aa453af1cbaa85d1924f
 // Compiled by mdtest from tests/replay-runner.md:13. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

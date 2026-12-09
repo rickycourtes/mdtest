@@ -1,5 +1,5 @@
 // mdtest-test: tests/replay-runner.md#Replay runners › a custom runner and bad values
-// mdtest-hash: 692779f243f03abe1048fdd719a388e8edffc8f3669937f42868ca1f296fb571
+// mdtest-hash: f2b422ce0c0cc9e0a5a73667d4119ab539fb8787ee71466dd7369ec26fbdb97c
 // Compiled by mdtest from tests/replay-runner.md:45. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

@@ -1,5 +1,5 @@
 // mdtest-test: tests/coverage.md#Coverage › children of a replay are covered too
-// mdtest-hash: 5b99cb11d275a82f362d502894bde9b713da640052dd129ce1c543e46cfe4d59
+// mdtest-hash: 4ca8429370efd0a1909718f3821527cfbddb5a633c8b8d25334f431a89543811
 // Compiled by mdtest from tests/coverage.md:24. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

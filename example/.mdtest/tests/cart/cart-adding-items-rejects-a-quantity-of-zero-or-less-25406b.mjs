@@ -1,5 +1,5 @@
 // mdtest-test: tests/cart.md#Cart › adding items › rejects a quantity of zero or less
-// mdtest-hash: 4ed6d7ba574af0a878922fc9aa39bb7f2fbc13eb350a7358a4c8fb644bc8233d
+// mdtest-hash: b78592b6c19f20b58217ebb80271e556183ba92f42b5c7dfdc737b76cbcb8648
 // Compiled by mdtest from tests/cart.md:18. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

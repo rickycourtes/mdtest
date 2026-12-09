@@ -1,7 +1,8 @@
 // Compiled tests. The first run of a test has Claude check it and write a
 // replay script; later runs execute that script (with Node by default, or the
 // replayRunner's interpreter) until the test's text (its name, body or
-// context) changes.
+// context from its own file) changes. Setup files are not part of the key:
+// they guide Claude, and editing one must not recompile every test.
 //
 //   <cacheDir>/<test file>/<test name>.mjs   one script per test (.py, .sh, …)
 //
@@ -62,14 +63,18 @@ export function resolveRunner(value) {
 }
 
 /**
- * The hash a compiled script is keyed by. Node scripts keep the hash they had
+ * The hash a compiled script is keyed by: the test's name, body and the
+ * context from its own file. Setup files are left out, so editing one
+ * recompiles nothing (--recompile does). Node scripts keep the hash they had
  * before runners existed; any other runner is part of the hash, so switching
  * runners recompiles.
  * @param {import('./parse.js').TestCase} test
  * @param {Runner} [runner]
+ * @param {{ withSetup?: boolean }} [opts] withSetup: the pre-0.4 key, setup files included
  */
-export function specHash(test, runner = RUNNERS.node) {
-  const spec = { v: COMPILE_VERSION, name: test.fullName, context: test.context, body: test.body };
+export function specHash(test, runner = RUNNERS.node, opts = {}) {
+  const context = opts.withSetup ? test.context : test.context.slice(test.setupCount ?? 0);
+  const spec = { v: COMPILE_VERSION, name: test.fullName, context, body: test.body };
   if (runner.name !== 'node') Object.assign(spec, { runner: { ext: runner.ext, comment: runner.comment, command: runner.command } });
   return createHash('sha256').update(JSON.stringify(spec)).digest('hex');
 }
@@ -98,7 +103,30 @@ export async function lookup(rootDir, cacheDir, test, runner = RUNNERS.node) {
   const rel = scriptPath(cacheDir, test, runner);
   const source = await readFile(join(rootDir, rel), 'utf8').catch(() => '');
   const m = HEADER.exec(source);
-  return m && m[1] === runner.comment && m[3] === specHash(test, runner) ? rel : undefined;
+  if (!m || m[1] !== runner.comment) return undefined;
+  if (m[3] === specHash(test, runner)) return rel;
+  // Scripts compiled before 0.4 were keyed with the setup files included.
+  return test.setupCount && m[3] === specHash(test, runner, { withSetup: true }) ? rel : undefined;
+}
+
+/**
+ * Rewrites a found script's hash line to the current key when it holds the
+ * pre-0.4 one. Returns true when it changed the file.
+ * @param {string} rootDir
+ * @param {string} rel the script's path relative to rootDir, from lookup
+ * @param {import('./parse.js').TestCase} test
+ * @param {Runner} [runner]
+ */
+export async function upgradeHeader(rootDir, rel, test, runner = RUNNERS.node) {
+  const abs = join(rootDir, rel);
+  const source = await readFile(abs, 'utf8').catch(() => '');
+  const m = HEADER.exec(source);
+  const hash = specHash(test, runner);
+  if (!m || m[3] === hash) return false;
+  const tmp = `${abs}.${process.pid}.tmp`;
+  await writeFile(tmp, source.replace(`${m[1]} mdtest-hash: ${m[3]}\n`, `${m[1]} mdtest-hash: ${hash}\n`));
+  await rename(tmp, abs);
+  return true;
 }
 
 /**

@@ -1,8 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 Fixes for runs that kept paying Claude for the same tests.
+
+- Editing a setup file no longer recompiles every test. Scripts are keyed
+  by the test's name, body and the context from its own file; setup files
+  are left out. Scripts compiled before 0.4 still replay, and the next normal
+  run (not `--replay`) rewrites their key, so upgrading recompiles nothing.
+  Run `--recompile` when a setup change should change the scripts.
 
 - `mutationCheck: "warn"` (config or frontmatter) saves a passing test's
   script even when the mutation check can't show that it fails, with a
@@ -13,14 +19,18 @@ Fixes for runs that kept paying Claude for the same tests.
 - `maxRunBudgetUsd` (and `--maxRunBudgetUsd`) caps a whole run. Each Claude
   check may spend only what is left; once it is spent, no new check starts,
   the tests left are skipped (replays still run) and the run fails.
-- Claude checks cut off by a timeout or abort used to count as $0. They are
-  now counted: the cost line says the total is a lower bound and how many
-  were cut off (`uncountedChecks` in JSON).
+- A Claude check that ends without reporting what it spent (a crash or a
+  killed process; timeouts do report) used to count as $0. The cost line now
+  says the total is a lower bound and how many checks went uncounted
+  (`uncountedChecks` in JSON).
 - Before a run, mdtest says how many tests Claude will check. When tests
   can't be compiled, the summary warns in bold that Claude checks them on
   every run, with what they cost this run.
 - JSON results carry `uncountedChecks` and `budgetStopped`, and per test
   `warning`, `uncountedAttempts` and `budgetStopped`.
+- Library: `upgradeHeader`, and `specHash(test, runner, { withSetup })` for
+  the pre-0.4 key. Tests carry `setupCount`.
+- mdtest's own and the example's scripts carry the new key.
 
 ## 0.3.3
 

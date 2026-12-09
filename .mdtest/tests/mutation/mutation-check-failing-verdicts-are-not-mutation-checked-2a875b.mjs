@@ -1,5 +1,5 @@
 // mdtest-test: tests/mutation.md#Mutation check › failing verdicts are not mutation-checked
-// mdtest-hash: 9ad349b56dd438e7b94d95c4f70cefb483b17270b5e6b1174509a602fbf7a6fe
+// mdtest-hash: 56980c6ecc4a764123276ede8da35ea4ba1e493aa65b621c045f7575f44c5974
 // Compiled by mdtest from tests/mutation.md:40. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

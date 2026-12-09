@@ -1,5 +1,5 @@
 // mdtest-test: tests/eject.md#Eject › it never overwrites without force
-// mdtest-hash: a016b4d342e74a744f1ff9693998f0c76a390dbecbbf66c6b6b97e3c16d4bd7a
+// mdtest-hash: db0c0491f6d187bc613a7274d46c432ee2cb283f14b86e42d96760f3929ed5d6
 // Compiled by mdtest from tests/eject.md:31. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

@@ -13,8 +13,9 @@ const MODES = ['skip', 'only', 'todo'];
  * @typedef {'run' | 'skip' | 'only' | 'todo'} Mode
  * @typedef {{
  *   id: string, file: string, line: number, name: string, path: string[],
- *   fullName: string, body: string, context: string[], mode: Mode,
+ *   fullName: string, body: string, context: string[], mode: Mode, setupCount?: number,
  * }} TestCase
+ * setupCount: how many leading context entries come from setup files.
  * @typedef {{ file: string, options: Record<string, unknown>, tests: TestCase[] }} TestFile
  */
 

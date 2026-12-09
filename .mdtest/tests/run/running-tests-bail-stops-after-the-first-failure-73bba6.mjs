@@ -1,5 +1,5 @@
 // mdtest-test: tests/run.md#Running tests › bail stops after the first failure
-// mdtest-hash: 2e89fade7d755c932e60a45bdec8390dc1d3a919e52b082ed05497652b0cc17f
+// mdtest-hash: e55a2fd49f85dd5f5ac9c7e8548e2d2393fa912f76c53a055b59dcf6005c6440
 // Compiled by mdtest from tests/run.md:31. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

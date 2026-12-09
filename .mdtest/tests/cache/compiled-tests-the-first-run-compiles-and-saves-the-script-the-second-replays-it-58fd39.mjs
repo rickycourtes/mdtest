@@ -1,5 +1,5 @@
 // mdtest-test: tests/cache.md#Compiled tests › the first run compiles and saves the script; the second replays it with no compile call
-// mdtest-hash: d22a1e00f8bf00162f76168c323d107bf13d54e8c1b100b4be782074facbb5c2
+// mdtest-hash: dce842f47405acdb163033490e4fbb837a24a2b5d07fedd73210caa89cdfa623
 // Compiled by mdtest from tests/cache.md:14. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

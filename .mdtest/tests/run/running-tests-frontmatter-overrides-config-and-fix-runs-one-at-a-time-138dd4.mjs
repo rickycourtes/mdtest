@@ -1,5 +1,5 @@
 // mdtest-test: tests/run.md#Running tests › frontmatter overrides config, and fix runs one at a time
-// mdtest-hash: f08e962288003721abe59c3bef3b266468318fe6a2472f5e635820857f94a030
+// mdtest-hash: 4a58a4714ef5346ccb399c91a9cd5fe05761bbeaef83e0c1acc077802e96e3eb
 // Compiled by mdtest from tests/run.md:37. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

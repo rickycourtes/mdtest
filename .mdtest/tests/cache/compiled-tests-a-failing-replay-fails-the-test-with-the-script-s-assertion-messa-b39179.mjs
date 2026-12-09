@@ -1,5 +1,5 @@
 // mdtest-test: tests/cache.md#Compiled tests › a failing replay fails the test with the script's assertion message
-// mdtest-hash: 0373583b437addacd0b71799ea71bcf73a6482c193efeb1f724f9a5ea1d41e0d
+// mdtest-hash: 3dad935cb56c4f27f8fab52a2bd050130f54389c26a0d677d7fc05675b68c863
 // Compiled by mdtest from tests/cache.md:21. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

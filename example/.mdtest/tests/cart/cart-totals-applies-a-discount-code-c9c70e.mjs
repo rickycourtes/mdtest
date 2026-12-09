@@ -1,5 +1,5 @@
 // mdtest-test: tests/cart.md#Cart › totals › applies a discount code
-// mdtest-hash: 59dd8729bcd662ac6c8896f837e825bb627db406b1943be913f721aa288fccf5
+// mdtest-hash: 7877c51dcb036e0772d00968deba065b4d5e196eb2920b8bebdae4949667ee13
 // Compiled by mdtest from tests/cart.md:28. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

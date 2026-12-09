@@ -1,5 +1,5 @@
 // mdtest-test: tests/eject.md#Eject › jest and vitest targets, and bad targets
-// mdtest-hash: 3806b5e7f546c8567eb19b1d397617590235b2b6bee2102b1572bce8fe3c6f37
+// mdtest-hash: c4b7b606e0bf2fd7b053749ea235492c236cbf0161cb032dd03b3a0832b8593b
 // Compiled by mdtest from tests/eject.md:36. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

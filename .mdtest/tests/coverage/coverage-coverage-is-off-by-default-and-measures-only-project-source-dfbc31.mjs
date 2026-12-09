@@ -1,5 +1,5 @@
 // mdtest-test: tests/coverage.md#Coverage › coverage is off by default and measures only project source
-// mdtest-hash: 841ecc026837094c626bb37b723aa5532c1066868770da5ec51035bc7079a252
+// mdtest-hash: 84578deaec201a69b259046c6105af421ae12c89f11513a40a0b4828300ed628
 // Compiled by mdtest from tests/coverage.md:11. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

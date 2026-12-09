@@ -1,5 +1,5 @@
 // mdtest-test: tests/votes.md#Votes › votes share the run's concurrency
-// mdtest-hash: 8dcd24b6283542fe4b7785a1825643c8f683c14e04504b1ad9b315da66294ee4
+// mdtest-hash: c8ccc774ed981d06c6597e355cca9418583dc1f9c00dd4a3397a0ae40d271b88
 // Compiled by mdtest from tests/votes.md:26. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

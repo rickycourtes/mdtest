@@ -1,5 +1,5 @@
 // mdtest-test: tests/votes.md#Votes › disagreeing votes fail and list each verdict
-// mdtest-hash: 18b92a59e9f0cd3f7d010a7f80619d48fdcb6d6f3f6fe70e2fb5287d8772f34d
+// mdtest-hash: 7b03ff8776b8ee662ec73d47ec535d21ec1d049096c195aa94caad4cbe470f9b
 // Compiled by mdtest from tests/votes.md:19. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

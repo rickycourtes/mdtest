@@ -1,5 +1,5 @@
 // mdtest-test: tests/discover.md#Finding tests and loading config › discovers tests/ and *.test.md, skipping README, setup and node_modules
-// mdtest-hash: 718c3e4a43b06cb45b130073132c21c4f22672e7a83c20f690d80fc435592663
+// mdtest-hash: b93b7fa74271b34b810d4d5c04ea3300fae976973f4ed32eccfd72030e48057e
 // Compiled by mdtest from tests/discover.md:7. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

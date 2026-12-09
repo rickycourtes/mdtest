@@ -1,5 +1,5 @@
 // mdtest-test: tests/coverage.md#Coverage › the CLI writes the reports
-// mdtest-hash: d5bef98f6e18988bb16b6857fa55e9ddcd7f380a6148df82956aad2ee6ef489c
+// mdtest-hash: 6b0a6256fee3722974a15fb793bd442ba84d1b86c2ce1d5c1f8e981df3282caa
 // Compiled by mdtest from tests/coverage.md:29. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

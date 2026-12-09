@@ -1,5 +1,5 @@
 // mdtest-test: tests/parse.md#Parsing Markdown into tests › skip, todo and empty bodies
-// mdtest-hash: ae82397024faca0fdc40ee6fb31346ddb85617dfd23e0bcecb63a30f28b9d328
+// mdtest-hash: 3d15aea84746fb84d80d488a0e644e4865bdd9951b93cf5c88aea1990c0aa7b9
 // Compiled by mdtest from tests/parse.md:31. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

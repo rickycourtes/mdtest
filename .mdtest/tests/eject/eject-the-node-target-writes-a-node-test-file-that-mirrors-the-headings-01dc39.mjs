@@ -1,5 +1,5 @@
 // mdtest-test: tests/eject.md#Eject › the node target writes a node:test file that mirrors the headings
-// mdtest-hash: 26d9bb665c95641841bf27f212f44e811617e14873aa7d09cd46e6b09bda7710
+// mdtest-hash: aaaea659d6278b3233227720edd7c4bbaf0db9a01ca1b1ebe3b78a0790e559ed
 // Compiled by mdtest from tests/eject.md:10. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

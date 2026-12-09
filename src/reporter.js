@@ -102,7 +102,7 @@ export function defaultReporter(opts = {}) {
       out(`${c.bold('Time:       ')} ${time(summary.durationMs)}`);
       const cut = summary.uncountedChecks ?? 0;
       const costNote = cut
-        ? c.yellow(` or more: ${cut} Claude check(s) were cut off (timeout or abort) before reporting what they spent`)
+        ? c.yellow(` or more: ${cut} Claude check(s) ended without reporting what they spent`)
         : '';
       out(`${c.bold('Cost:       ')} ${money(summary.costUsd)}${costNote}`);
       const by = (s) => summary.results.filter((r) => r.source === s).length;

@@ -1,5 +1,5 @@
 // mdtest-test: tests/parse.md#Parsing Markdown into tests › frontmatter, line numbers and comments
-// mdtest-hash: c35713b9ebca4fa94104a44b9fb3939be60cad6f7d4d1cda4e6a8f05f55a5b3d
+// mdtest-hash: 4f9589abad40c082b4784b554d027e12baa6a7214c03b08458d8a57a6046d715
 // Compiled by mdtest from tests/parse.md:50. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

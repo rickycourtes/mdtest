@@ -1,5 +1,5 @@
 // mdtest-test: tests/run.md#Running tests › reports statuses, sums cost and fails the run on failure
-// mdtest-hash: f70d20ab5d8a167b39b79f2c5d2170ad4e77a614b852fc039dd3f2d954c2ba58
+// mdtest-hash: 81162dc9f5d78a554c1b3679cd37775f5694c572c10564afda5e5479bb06490e
 // Compiled by mdtest from tests/run.md:10. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

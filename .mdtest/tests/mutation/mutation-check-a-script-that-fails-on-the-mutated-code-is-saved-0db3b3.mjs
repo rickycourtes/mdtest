@@ -1,5 +1,5 @@
 // mdtest-test: tests/mutation.md#Mutation check › a script that fails on the mutated code is saved
-// mdtest-hash: b2aadab367e1a2e384a6d1168e0b9efad0d2ca087b74fc0dc656a57767be0eef
+// mdtest-hash: 265550e6b74c60ac85705b2e0893634d20ecf88f477e3a873ad56001a939d5ec
 // Compiled by mdtest from tests/mutation.md:11. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

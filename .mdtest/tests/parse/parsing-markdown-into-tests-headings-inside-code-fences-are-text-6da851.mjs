@@ -1,5 +1,5 @@
 // mdtest-test: tests/parse.md#Parsing Markdown into tests › headings inside code fences are text
-// mdtest-hash: f35c7162090521feeef5eed1283cd018ed362f65c595c62d8fc071c2a75519bc
+// mdtest-hash: 97de92d3d100ca52357dec23f10c91d4f719397440fd94a32d563db4af03ae72
 // Compiled by mdtest from tests/parse.md:44. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

@@ -1,5 +1,5 @@
 // mdtest-test: tests/reporters.md#Reporters for CI › annotations are one error line per failure
-// mdtest-hash: b1f1ef88d775230da51f187b1aea076541cea15611aa7ed620ca6c00539820ca
+// mdtest-hash: d0bff7893141abc33fc8f276abd7da4d879e0e081897485e670da051da76dd06
 // Compiled by mdtest from tests/reporters.md:32. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

@@ -138,8 +138,9 @@ export function compileRules(runner = RUNNERS.node) {
  *   verdict?: Verdict, error?: string, costUsd: number, turns: number, durationMs: number,
  *   costKnown?: boolean,
  * }} VerifyResult
- * costKnown is false when the session ended (timeout, abort, crash) before
- * reporting what it spent: costUsd is then 0 though money was spent.
+ * costKnown is false when the session ended without reporting what it spent
+ * (the SDK usually reports even after a timeout; a crash or a killed process
+ * doesn't): costUsd is then 0 though money may have been spent.
  * @typedef {{
  *   cwd: string, model?: string, effort?: string, tools: string[], maxTurns: number,
  *   maxBudgetUsd?: number, fix?: boolean, signal?: AbortSignal, runner?: import('./cache.js').Runner,

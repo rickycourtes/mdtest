@@ -1,5 +1,5 @@
 // mdtest-test: tests/reporters.md#Reporters for CI › JUnit escapes markup in names and messages
-// mdtest-hash: 125e2a1cd71685e2a97229afd49ffc138e3bda21b46a2b2a9b05b3e436c11894
+// mdtest-hash: 2d8f0d11c59e60cea690767279ab907e006a212c065d36fb646b3c3221f24f53
 // Compiled by mdtest from tests/reporters.md:26. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

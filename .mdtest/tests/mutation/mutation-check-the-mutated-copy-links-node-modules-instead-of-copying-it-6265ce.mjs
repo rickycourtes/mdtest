@@ -1,5 +1,5 @@
 // mdtest-test: tests/mutation.md#Mutation check › the mutated copy links node_modules instead of copying it
-// mdtest-hash: 18a8278b95d9af6926a1feb1e3e6d605356b982266451cce504c09d32e4e94e7
+// mdtest-hash: ade447039da08b791f8e02797f0283b5d9485da7530795aa64179ffbb7aad53b
 // Compiled by mdtest from tests/mutation.md:30. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

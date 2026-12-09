@@ -1,5 +1,5 @@
 // mdtest-test: tests/reporters.md#Reporters for CI › JUnit failures carry reason and evidence, and skips are marked
-// mdtest-hash: 38e7b3c2bf920aa1d5f60090b019cd2c4a0a1419c1ae193d253228bcb867ccdc
+// mdtest-hash: 47ae62d2b6c7b50390cd3fcf717959f8488666837248569745a2457834f14891
 // Compiled by mdtest from tests/reporters.md:18. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

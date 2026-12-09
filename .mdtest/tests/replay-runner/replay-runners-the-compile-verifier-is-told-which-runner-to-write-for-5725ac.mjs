@@ -1,5 +1,5 @@
 // mdtest-test: tests/replay-runner.md#Replay runners › the compile verifier is told which runner to write for
-// mdtest-hash: 119a05831f7fef88a822365f7ad3c8a823c356cdcf2ee35da952489c6e5d3a6f
+// mdtest-hash: 536f830cd79784286eb2cd685286058228e402d47c6f023f0c9a0a3e88840613
 // Compiled by mdtest from tests/replay-runner.md:29. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

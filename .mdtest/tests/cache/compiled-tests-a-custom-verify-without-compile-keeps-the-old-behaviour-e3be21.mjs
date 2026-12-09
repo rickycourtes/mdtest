@@ -1,5 +1,5 @@
 // mdtest-test: tests/cache.md#Compiled tests › a custom verify without compile keeps the old behaviour
-// mdtest-hash: d6ac78889f12537b3cc77eac17b708d72e59ca282a072c04ec3f7703ffe9e11e
+// mdtest-hash: bbfb407ee0913c3d2fc14655eaecdbdd4d9f1cb094503d77f826421dc702a1c1
 // Compiled by mdtest from tests/cache.md:52. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

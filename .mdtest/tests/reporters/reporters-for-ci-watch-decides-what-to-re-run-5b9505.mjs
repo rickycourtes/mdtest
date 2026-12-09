@@ -1,5 +1,5 @@
 // mdtest-test: tests/reporters.md#Reporters for CI › watch decides what to re-run
-// mdtest-hash: 01fce25d51d589f3f6870ad830cf52c41bbc8d7c7f1b673ebdcdacbce43b7db0
+// mdtest-hash: d089bb6d3b7de93c5aeb5792dae82fb5a55b30b4c037d0db0803034f36c7ca8d
 // Compiled by mdtest from tests/reporters.md:53. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

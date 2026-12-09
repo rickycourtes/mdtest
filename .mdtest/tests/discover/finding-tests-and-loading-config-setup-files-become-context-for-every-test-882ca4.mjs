@@ -1,5 +1,5 @@
 // mdtest-test: tests/discover.md#Finding tests and loading config › setup files become context for every test
-// mdtest-hash: 4752b6f437729016259b082d57f67c731b21659e6d68b00f46a64fe066234423
+// mdtest-hash: 95ea5ad0305d6413dd846b4d0d38dcbdc3209a02bf70854ab7583d2a98551646
 // Compiled by mdtest from tests/discover.md:16. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

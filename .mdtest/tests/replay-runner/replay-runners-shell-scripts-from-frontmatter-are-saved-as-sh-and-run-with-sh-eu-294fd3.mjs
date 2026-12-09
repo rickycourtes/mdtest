@@ -1,5 +1,5 @@
 // mdtest-test: tests/replay-runner.md#Replay runners › shell scripts from frontmatter are saved as .sh and run with sh -eu
-// mdtest-hash: 3be925acc0d5d254f4bd28d030655d84060ba8733b116da0877a6c67a49c4de3
+// mdtest-hash: e2bcbbf1c467f0186520346705b66722c178fd3f16a55de062d7fa71a4d5cae5
 // Compiled by mdtest from tests/replay-runner.md:22. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

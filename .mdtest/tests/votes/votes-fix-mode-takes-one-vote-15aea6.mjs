@@ -1,5 +1,5 @@
 // mdtest-test: tests/votes.md#Votes › fix mode takes one vote
-// mdtest-hash: 866baab908636fb517954969e5035018371c7a2ae7a1519140fe474c8f3bb637
+// mdtest-hash: be7d518cecbf8000d74e4a0b230c3060acfb2c016c4c76bf82ee2bfc98cf88b1
 // Compiled by mdtest from tests/votes.md:46. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

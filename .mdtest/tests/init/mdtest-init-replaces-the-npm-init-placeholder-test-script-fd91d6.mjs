@@ -1,5 +1,5 @@
 // mdtest-test: tests/init.md#mdtest init › replaces the npm init placeholder test script
-// mdtest-hash: 6cde5f5cbece7f05b3239a99855f3290616cf4718654fb18f156a593f5ac7aba
+// mdtest-hash: e88dba59536a118800e37c892c4fe0c5b095de4b3043959008e881624036d6e4
 // Compiled by mdtest from tests/init.md:22. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

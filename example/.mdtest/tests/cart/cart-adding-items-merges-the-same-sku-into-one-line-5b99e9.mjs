@@ -1,5 +1,5 @@
 // mdtest-test: tests/cart.md#Cart › adding items › merges the same sku into one line
-// mdtest-hash: 8ad62a5023c90fc04315142bdad1733b3f1f18ea9472785b371fa957924f233a
+// mdtest-hash: c47ac33edbfa756f2d69a5246a096e23b9aa65a426d974aecbec00c797063c6f
 // Compiled by mdtest from tests/cart.md:14. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

@@ -1,5 +1,5 @@
 // mdtest-test: tests/cache.md#Compiled tests › a script that disagrees with the verdict is not saved
-// mdtest-hash: 34a5a9aaf897696dc2692a744c23b129b88866a3c5290bf1dd3917426ba2d94f
+// mdtest-hash: 7b05ffed5190a6f13e25a6cadf0848c795cbefa0f191a6066276d5322387ccd9
 // Compiled by mdtest from tests/cache.md:27. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

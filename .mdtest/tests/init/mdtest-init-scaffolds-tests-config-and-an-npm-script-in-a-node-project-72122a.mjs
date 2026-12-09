@@ -1,5 +1,5 @@
 // mdtest-test: tests/init.md#mdtest init › scaffolds tests, config and an npm script in a Node project
-// mdtest-hash: 866f1dc1bf994356e49dced216855ff785c82e88c5fff06ca4bfcfd008ac7dc1
+// mdtest-hash: 929c972f4832ed2c77129535311c664aad1afb15df7df1ab0e2b513e2b8637d1
 // Compiled by mdtest from tests/init.md:6. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

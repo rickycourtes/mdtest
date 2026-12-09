@@ -1,5 +1,5 @@
 // mdtest-test: tests/cache.md#Compiled tests › editing a test's text recompiles only that test
-// mdtest-hash: 56f5758d028d526c1dc45cb79ec600bfa9401b8e6f1c37294becbb07fee1acff
+// mdtest-hash: b29903037abf14486876e52f74d9b0aa697d47abf3b929c344fdb56599967f33
 // Compiled by mdtest from tests/cache.md:34. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

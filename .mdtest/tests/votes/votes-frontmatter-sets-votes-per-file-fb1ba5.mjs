@@ -1,5 +1,5 @@
 // mdtest-test: tests/votes.md#Votes › frontmatter sets votes per file
-// mdtest-hash: 36b9d1521402cda8964b6d02eb2846ca4829874d9c6c4f173c7f1ef101e20405
+// mdtest-hash: f59402fe8c058b7f481abaa7baa196718faa1bf063b1731e543999d014c94d1e
 // Compiled by mdtest from tests/votes.md:31. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

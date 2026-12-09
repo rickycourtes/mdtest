@@ -1,5 +1,5 @@
 // mdtest-test: tests/run.md#Running tests › retries only when no verdict came back, and times out slow tests
-// mdtest-hash: 379be97e16bc574d136c7388209a88c7e2ff5325536cb4da1492b2b82c192422
+// mdtest-hash: 28cd9e153affb0a24ed92702090abb883ce8cfb3d6611453f812b51b71c79ec0
 // Compiled by mdtest from tests/run.md:46. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

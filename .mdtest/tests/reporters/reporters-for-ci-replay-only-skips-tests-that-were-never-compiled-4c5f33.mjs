@@ -1,5 +1,5 @@
 // mdtest-test: tests/reporters.md#Reporters for CI › replay-only skips tests that were never compiled
-// mdtest-hash: d3a7bc0a0ec7aac25a63b7360957ebaf0ea46a26621919ff56807e8393094234
+// mdtest-hash: 3541a46b0479193dfd6bc4e2119473cfd89b7c0ff57cb3a4ef79315e0c32d8d7
 // Compiled by mdtest from tests/reporters.md:70. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

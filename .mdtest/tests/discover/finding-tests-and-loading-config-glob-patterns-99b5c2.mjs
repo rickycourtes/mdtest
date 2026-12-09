@@ -1,5 +1,5 @@
 // mdtest-test: tests/discover.md#Finding tests and loading config › glob patterns
-// mdtest-hash: 4d31958e79d100e6a65aa30010ce087e2abffed33efcf3a6c06dfdb018fa35b3
+// mdtest-hash: 935516715ecb7aaff7599d4019d286db4ba58fea90b6b598ec63a09a405219bc
 // Compiled by mdtest from tests/discover.md:37. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

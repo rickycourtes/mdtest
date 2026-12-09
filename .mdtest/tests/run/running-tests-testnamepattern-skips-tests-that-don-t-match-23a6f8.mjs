@@ -1,5 +1,5 @@
 // mdtest-test: tests/run.md#Running tests › testNamePattern skips tests that don't match
-// mdtest-hash: 7a04ff997c5ac3be0bad7c1503aec7cdc958befef6dd23c7d813f328ab3a5d6a
+// mdtest-hash: 8dad8106e4232594b95dba166132e4220a8494c7c826d2a3b5ddcfdc6094b155
 // Compiled by mdtest from tests/run.md:26. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

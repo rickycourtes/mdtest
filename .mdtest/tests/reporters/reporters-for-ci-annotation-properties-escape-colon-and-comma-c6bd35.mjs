@@ -1,5 +1,5 @@
 // mdtest-test: tests/reporters.md#Reporters for CI › annotation properties escape colon and comma
-// mdtest-hash: 4e60199c07e44b1d5a2dede4f3f84f45677c75c0e017b7d8b47fd536f5c97222
+// mdtest-hash: dad6ea244cc34d09e2ee3ae236e76c25f21409b533d2ee6c4c598a4fee49f691
 // Compiled by mdtest from tests/reporters.md:40. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

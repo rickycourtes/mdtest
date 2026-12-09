@@ -1,5 +1,5 @@
 // mdtest-test: tests/discover.md#Finding tests and loading config › config from JS, a --config path, package.json, and unknown keys
-// mdtest-hash: bea5144d718844846a409b03fa07b845d5bc4d044ade80c734183079804143e0
+// mdtest-hash: 1495df98a9f2beb7d96644d4724329697e3d81672de6783a999f9f783dbde6cd
 // Compiled by mdtest from tests/discover.md:25. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

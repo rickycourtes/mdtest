@@ -1,5 +1,5 @@
 // mdtest-test: tests/mutation.md#Mutation check › a missing or unusable mutation means the script is not saved
-// mdtest-hash: d7d5fa36e6032e733bdd9ec791e778477f481a0d40fe8f67e99356193e832a10
+// mdtest-hash: 5d0759ff4d530ff1b0f0f45d2f29686565175a81951eb10d8bef5ce426519c07
 // Compiled by mdtest from tests/mutation.md:24. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

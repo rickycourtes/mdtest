@@ -1,5 +1,5 @@
 // mdtest-test: tests/replay-runner.md#Replay runners › switching runners recompiles and a full run prunes the old script
-// mdtest-hash: b34128c0ae413159182ee3273ecec90f970f3565a8326d83b0546ab5b9f3d097
+// mdtest-hash: 2e333381373f6df80596bee472a1e938748c55d6665e91bf29d521420ac7f6b5
 // Compiled by mdtest from tests/replay-runner.md:37. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

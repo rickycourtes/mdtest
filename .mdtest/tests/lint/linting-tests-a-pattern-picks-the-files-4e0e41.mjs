@@ -1,5 +1,5 @@
 // mdtest-test: tests/lint.md#Linting tests › a pattern picks the files
-// mdtest-hash: 143be098f17fadd236d026136fecab232e862df2297f381873a366a979dd28ed
+// mdtest-hash: 9ba0f713b4072ffa87a292eed373729791d0659b3c206a30f6b80468bdd198da
 // Compiled by mdtest from tests/lint.md:38. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

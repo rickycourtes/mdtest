@@ -1,5 +1,5 @@
 // mdtest-test: tests/parse.md#Parsing Markdown into tests › a file with no headings is one test named after the file
-// mdtest-hash: 07ec88e6360b12dfaa4f3e73e6f7de9d66269474e16db249cf9541765f9f7eeb
+// mdtest-hash: d7234a62a20b688658c384d3ff92ce6c5d6ed5d0378aecda79905ea197fa2da9
 // Compiled by mdtest from tests/parse.md:61. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

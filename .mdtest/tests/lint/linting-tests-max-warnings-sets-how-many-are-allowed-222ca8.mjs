@@ -1,5 +1,5 @@
 // mdtest-test: tests/lint.md#Linting tests › --max-warnings sets how many are allowed
-// mdtest-hash: a897755807cd6e9420f6c251b40b4a24c9fa07a5842be02040f8a4071bfeeaff
+// mdtest-hash: a3f66e5c757dcd51868fd55be758cf10275f6163f8ff9bad655b43dd0c3b808b
 // Compiled by mdtest from tests/lint.md:33. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

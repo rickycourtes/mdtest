@@ -1,5 +1,5 @@
 // mdtest-test: tests/eject.md#Eject › the ejected file runs the scripts and reports a failure's output
-// mdtest-hash: 1705d930961ac7ed156681d3c1ee46ad175c7e903278b3c9e2098bd065b119dd
+// mdtest-hash: 15f1fc4862488fa510343031a788bc0b938d6aaf1362d0fbabd8059faec83e45
 // Compiled by mdtest from tests/eject.md:18. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

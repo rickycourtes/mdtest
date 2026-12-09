@@ -1,5 +1,5 @@
 // mdtest-test: tests/eject.md#Eject › stale and uncompiled tests are skipped and reported
-// mdtest-hash: cda417196ec4afa111e3cea42b4aef52e93448b114317609f0ebd6c7c6649aa2
+// mdtest-hash: ad28e43ce29c6e58e338681c698172dd76875722521c79a7ddf70cff4eb5b949
 // Compiled by mdtest from tests/eject.md:24. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

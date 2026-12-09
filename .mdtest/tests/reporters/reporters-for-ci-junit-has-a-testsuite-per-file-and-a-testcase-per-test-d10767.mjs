@@ -1,5 +1,5 @@
 // mdtest-test: tests/reporters.md#Reporters for CI › JUnit has a testsuite per file and a testcase per test
-// mdtest-hash: f9b82f3d6dacb9d4578ec37f9b7c6d7758330aeabad6124e6557d9b3f92946ed
+// mdtest-hash: 955d82d11f32b71234bed5771467bf6b9134e24f4163c5356fbc425136f5e04c
 // Compiled by mdtest from tests/reporters.md:11. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

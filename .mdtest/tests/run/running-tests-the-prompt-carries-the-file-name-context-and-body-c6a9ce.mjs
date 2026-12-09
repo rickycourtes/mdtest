@@ -1,5 +1,5 @@
 // mdtest-test: tests/run.md#Running tests › the prompt carries the file, name, context and body
-// mdtest-hash: d9428581e23faef3fb84bf4e3d62b9115643708e024f50a9cb44edd8512a6a4d
+// mdtest-hash: b4f962354d9d0a9e4260c768dd4b5c6db3ebbb9022fbed990ecdec928ae1121a
 // Compiled by mdtest from tests/run.md:53. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

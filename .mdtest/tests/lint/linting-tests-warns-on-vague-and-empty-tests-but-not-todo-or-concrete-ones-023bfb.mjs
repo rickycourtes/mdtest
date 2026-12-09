@@ -1,5 +1,5 @@
 // mdtest-test: tests/lint.md#Linting tests › warns on vague and empty tests, but not todo or concrete ones
-// mdtest-hash: b0a5371d86a45e1887cf6ba90ef8343c4250aadfe307d31f8941895b8eca6713
+// mdtest-hash: 92a73643128eb5566c47e947c77482517a89b585e8d6deffecb9503d683c3c65
 // Compiled by mdtest from tests/lint.md:22. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

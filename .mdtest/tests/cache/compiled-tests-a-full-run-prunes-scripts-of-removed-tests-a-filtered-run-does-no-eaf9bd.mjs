@@ -1,5 +1,5 @@
 // mdtest-test: tests/cache.md#Compiled tests › a full run prunes scripts of removed tests; a filtered run does not
-// mdtest-hash: 27f30821a8bff34fc3b5d6bcf78afe1dbe0fd08a11861f73c2a18b17aab33155
+// mdtest-hash: b2e1c79ccc6be20b60844e7900665d6f0881f6223865f09fa5a5667b26dc5409
 // Compiled by mdtest from tests/cache.md:39. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

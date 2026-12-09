@@ -1,5 +1,5 @@
 // mdtest-test: tests/votes.md#Votes › disagreement is never compiled
-// mdtest-hash: 28dd3d3d49e49457704b264b3882cd13afbed3ad5af7a251897082a3cdf9ec38
+// mdtest-hash: de7c342992ed9e8da97b1f3279e20567e4865a163bf49529d13438b294e836bd
 // Compiled by mdtest from tests/votes.md:37. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

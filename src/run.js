@@ -4,7 +4,7 @@ import { parse } from './parse.js';
 import { findTestFiles, loadConfig, readSetupFiles } from './discover.js';
 import { compileWithClaude, verifyWithClaude } from './claude.js';
 import { collectCoverage, makeRawDir, removeRawDir } from './coverage.js';
-import { exitText, lookup, mutantCopy, prune, replay, replayReason, resolveRunner, stage, store } from './cache.js';
+import { exitText, lookup, mutantCopy, prune, replay, replayReason, resolveRunner, stage, store, upgradeHeader } from './cache.js';
 
 /**
  * @typedef {import('./parse.js').TestCase} TestCase
@@ -22,8 +22,8 @@ import { exitText, lookup, mutantCopy, prune, replay, replayReason, resolveRunne
  *   coverage?: import('./coverage.js').CoverageReport,
  *   uncountedChecks: number, budgetStopped: boolean, maxRunBudgetUsd?: number,
  * }} RunSummary
- * uncountedChecks counts Claude sessions cut off (timeout, abort) before they
- * reported their cost, so costUsd is a lower bound when it is above 0.
+ * uncountedChecks counts Claude sessions that ended without reporting their
+ * cost, so costUsd is a lower bound when it is above 0.
  * @typedef {{
  *   onStart?: (info: { files: TestFile[], fix: boolean, claudeTests: number, maxRunBudgetUsd?: number }) => void,
  *   onTestStart?: (test: TestCase) => void,
@@ -67,7 +67,14 @@ export async function collect(options = {}) {
   );
   // Setup files are context for every test, ahead of the test file's own.
   const shared = setup.map((s) => s.text);
-  if (shared.length) for (const f of files) for (const t of f.tests) t.context = [...shared, ...t.context];
+  if (shared.length) {
+    for (const f of files) {
+      for (const t of f.tests) {
+        t.context = [...shared, ...t.context];
+        t.setupCount = shared.length;
+      }
+    }
+  }
   // A bad replayRunner fails here, before any test runs (and in --list).
   resolveRunner(config.replayRunner);
   for (const f of files) {
@@ -259,6 +266,9 @@ async function runOne(test, config, verify, fix, bailSignal, reporter, cache, sl
   const timeout = Number(config.timeout);
   const runner = resolveRunner(config.replayRunner);
   const found = cache.recompile ? undefined : await lookup(rootDir, cacheDir, test, runner);
+  // A script keyed the pre-0.4 way (setup files in the hash) gets the new key,
+  // so a later setup edit doesn't recompile it. --replay never writes.
+  if (found && !cache.replayOnly) await upgradeHeader(rootDir, found, test, runner);
   if (found) {
     const r = await replay(rootDir, found, { timeout, signal: bailSignal, env: cache.env, runner });
     return {

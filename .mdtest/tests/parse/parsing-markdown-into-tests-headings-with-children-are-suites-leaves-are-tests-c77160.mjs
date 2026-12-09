@@ -1,5 +1,5 @@
 // mdtest-test: tests/parse.md#Parsing Markdown into tests › headings with children are suites, leaves are tests
-// mdtest-hash: 1fe15e934dda8bdf5080c98c041c92584727257190b1f59bd4bf8f82f1676481
+// mdtest-hash: 6a28c27486788684dd54ef646b17fe80ccbbc43e8bd190b4c263ee5ed596d423
 // Compiled by mdtest from tests/parse.md:6. Edit the test, not this file.
 
 import assert from 'node:assert/strict';

@@ -1,5 +1,5 @@
 // mdtest-test: tests/init.md#mdtest init › works without package.json and with a custom folder
-// mdtest-hash: ae623b562d01e3abbe3c8f06ca838c3a5c9c27e3fd7450397b30a2e17d192b05
+// mdtest-hash: 115dcd600b00d8a3a5e6ccf05b08c7a59788bd36bda8592b6954d981556086ae
 // Compiled by mdtest from tests/init.md:27. Edit the test, not this file.
 
 import assert from 'node:assert/strict';
